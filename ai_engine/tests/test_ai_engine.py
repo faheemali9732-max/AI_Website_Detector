@@ -1,0 +1,80 @@
+import base64
+import io
+import sys
+from pathlib import Path
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import create_app
+from feature_extraction.url_features import extract_url_features
+
+
+def test_url_feature_extraction():
+    feats = extract_url_features('http://paypa1-verify.tk/login?token=123')
+    assert feats['has_https'] == 0
+    assert feats['suspicious_tld'] == 1
+    assert feats['sensitive_keyword_count'] >= 2
+
+
+def test_missing_model_handling(tmp_path):
+    app = create_app(model_dir=tmp_path)
+    client = app.test_client()
+
+    res = client.post('/predict/url', json={'url': 'https://example.com'})
+    assert res.status_code == 503
+    assert res.get_json()['success'] is False
+
+
+def test_prediction_and_image_endpoints():
+    app = create_app()
+    client = app.test_client()
+
+    root = client.get('/')
+    assert root.status_code == 200
+    assert root.get_json()['frontend_url'] == 'http://localhost:5173'
+
+    fav = client.get('/favicon.ico')
+    assert fav.status_code == 204
+
+    health = client.get('/health')
+    assert health.status_code == 200
+    assert health.get_json()['success'] is True
+
+    # Prediction input validation
+    bad = client.post('/predict/url', json={})
+    assert bad.status_code == 400
+
+    # Valid prediction if model is trained
+    pred = client.post('/predict/url', json={'url': 'http://paypa1-verify.tk/login'})
+    if pred.status_code == 200:
+        data = pred.get_json()['data']
+        assert 'probability_malicious' in data
+        assert 'model_version' in data
+
+    # Image forensics check
+    img = Image.new('RGB', (64, 64), color=(20, 120, 220))
+    buf = io.BytesIO()
+    img.save(buf, format='PNG')
+    b64 = base64.b64encode(buf.getvalue()).decode('utf-8')
+    img_res = client.post('/analyze/image', json={'image_base64': b64})
+    assert img_res.status_code == 200
+    assert 'phash' in img_res.get_json()['data']
+
+    # Deepfake MP4 & WEBM container checks + invalid MP4 rejection
+    mp4_bytes = b'\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2'
+    mp4_res = client.post('/analyze/deepfake', json={
+        'image_base64': base64.b64encode(mp4_bytes).decode('utf-8'),
+        'mime_type': 'video/mp4',
+        'filename': 'sample.mp4',
+    })
+    assert mp4_res.status_code == 200
+    assert mp4_res.get_json()['data']['video_metadata_only'] is True
+    assert mp4_res.get_json()['data']['container'] == 'MP4'
+
+    bad_mp4 = client.post('/analyze/deepfake', json={
+        'image_base64': base64.b64encode(b'not-a-valid-video-payload').decode('utf-8'),
+        'mime_type': 'video/mp4',
+        'filename': 'fake.mp4',
+    })
+    assert bad_mp4.status_code == 400

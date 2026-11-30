@@ -1,0 +1,123 @@
+import sys
+from pathlib import Path
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from config.settings import AI_ENGINE_HOST, AI_ENGINE_PORT, FRONTEND_URL
+from prediction.predictor import ModelRegistry
+from services.image_forensics import analyze_image_bytes, analyze_video_container_bytes, decode_base64_image
+
+
+def create_app(model_dir: Path = None) -> Flask:
+    app = Flask(__name__)
+    CORS(app)
+
+    registry = ModelRegistry(model_dir) if model_dir else ModelRegistry()
+
+    @app.get('/')
+    def root_info():
+        return jsonify({
+            'success': True,
+            'service': 'AI Website Detector — Python AI Engine (API Microservice)',
+            'message': f'This port serves the Python AI inference API. Open the React web interface at {FRONTEND_URL}/',
+            'frontend_url': FRONTEND_URL,
+            'endpoints': ['/health', '/models/info', '/predict/url', '/predict/message', '/predict/review', '/analyze/image', '/analyze/deepfake'],
+        })
+
+    @app.get('/favicon.ico')
+    def favicon():
+        return ('', 204)
+
+    @app.get('/health')
+    def health():
+        return jsonify({
+            'success': True,
+            'service': 'AI Website Detector — Python AI Engine',
+            'status': 'ok',
+            'models': registry.get_status(),
+        })
+
+    @app.get('/models/info')
+    def models_info():
+        return jsonify({
+            'success': True,
+            'data': {
+                'models': registry.get_status(),
+                'evaluation_report': registry.evaluation_report,
+            },
+        })
+
+    @app.post('/predict/url')
+    def predict_url():
+        body = request.get_json(silent=True) or {}
+        url = (body.get('url') or '').strip()
+        if not url:
+            return jsonify({'success': False, 'error': 'Field "url" is required.'}), 400
+        res = registry.predict_url(url)
+        if not res.get('available'):
+            return jsonify({'success': False, 'error': res.get('error')}), 503
+        return jsonify({'success': True, 'data': res})
+
+    @app.post('/predict/message')
+    def predict_message():
+        body = request.get_json(silent=True) or {}
+        text = (body.get('text') or '').strip()
+        if not text:
+            return jsonify({'success': False, 'error': 'Field "text" is required.'}), 400
+        res = registry.predict_message(text)
+        if not res.get('available'):
+            return jsonify({'success': False, 'error': res.get('error')}), 503
+        return jsonify({'success': True, 'data': res})
+
+    @app.post('/predict/review')
+    def predict_review():
+        body = request.get_json(silent=True) or {}
+        reviews = body.get('reviews')
+        if not isinstance(reviews, list) or not reviews:
+            return jsonify({'success': False, 'error': 'Field "reviews" must be a non-empty list.'}), 400
+        res = registry.predict_reviews([str(r) for r in reviews[:50]])
+        if not res.get('available'):
+            return jsonify({'success': False, 'error': res.get('error')}), 503
+        return jsonify({'success': True, 'data': res})
+
+    @app.post('/analyze/image')
+    def analyze_image():
+        body = request.get_json(silent=True) or {}
+        b64 = body.get('image_base64')
+        if not b64:
+            return jsonify({'success': False, 'error': 'Field "image_base64" is required.'}), 400
+        try:
+            raw = decode_base64_image(b64)
+            data = analyze_image_bytes(raw, mode='image')
+            return jsonify({'success': True, 'data': data})
+        except Exception as exc:
+            return jsonify({'success': False, 'error': f'Invalid image input: {exc}'}), 400
+
+    @app.post('/analyze/deepfake')
+    def analyze_deepfake():
+        body = request.get_json(silent=True) or {}
+        b64 = body.get('image_base64')
+        mime_type = str(body.get('mime_type') or '').lower()
+        filename = str(body.get('filename') or '').lower()
+        if not b64:
+            return jsonify({'success': False, 'error': 'Field "image_base64" is required.'}), 400
+        try:
+            raw = decode_base64_image(b64)
+            is_video = mime_type in ('video/mp4', 'video/webm') or filename.endswith(('.mp4', '.webm')) or raw[:4] == b'\x1a\x45\xdf\xa3' or raw[4:8] == b'ftyp'
+            if is_video:
+                data = analyze_video_container_bytes(raw, mime_type=mime_type, filename=filename)
+            else:
+                data = analyze_image_bytes(raw, mode='deepfake')
+            return jsonify({'success': True, 'data': data})
+        except Exception as exc:
+            return jsonify({'success': False, 'error': f'Invalid media input: {exc}'}), 400
+
+    return app
+
+
+if __name__ == '__main__':
+    flask_app = create_app()
+    print(f'[AI Website Detector] Python AI Engine API listening on http://{AI_ENGINE_HOST}:{AI_ENGINE_PORT}/ (React Frontend UI: {FRONTEND_URL}/)')
+    flask_app.run(host=AI_ENGINE_HOST, port=AI_ENGINE_PORT, debug=False)

@@ -1,0 +1,103 @@
+const mongoose = require('mongoose');
+const config = require('./env');
+const logger = require('./logger');
+
+let memoryServer = null;
+let dbStatus = {
+  connected: false,
+  mode: 'uninitialized',
+  uriHost: null,
+  lastError: null,
+};
+
+function sanitizeUriHost(uri = '') {
+  try {
+    const parsed = new URL(uri.replace(/^mongodb\+srv:/, 'https:').replace(/^mongodb:/, 'http:'));
+    return parsed.hostname || 'mongodb';
+  } catch {
+    return 'mongodb';
+  }
+}
+
+async function connectDatabase() {
+  mongoose.set('strictQuery', true);
+
+  const isAtlas = config.mongoUri.startsWith('mongodb+srv://');
+  const maxAttempts = config.mongoMemoryFallback ? 1 : 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await mongoose.connect(config.mongoUri, {
+        dbName: 'ai_website_detector',
+        serverSelectionTimeoutMS: config.mongoMemoryFallback ? 2500 : 10000,
+        connectTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        maxPoolSize: 20,
+        minPoolSize: 2,
+        retryWrites: true,
+        ...(isAtlas ? { tls: true } : {}),
+      });
+      const host = mongoose.connection.host || sanitizeUriHost(config.mongoUri);
+      dbStatus = {
+        connected: true,
+        mode: isAtlas ? 'atlas' : 'local',
+        uriHost: host,
+        dbName: mongoose.connection.name || 'ai_website_detector',
+        lastError: null,
+      };
+      logger.info({ mode: dbStatus.mode, host, dbName: dbStatus.dbName }, 'MongoDB connected successfully');
+      return mongoose.connection;
+    } catch (err) {
+      dbStatus.lastError = err.message;
+      logger.warn({ attempt, mode: isAtlas ? 'atlas' : 'local', error: err.message }, 'MongoDB connection attempt failed');
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1500 * attempt));
+      }
+    }
+  }
+
+  if (config.mongoMemoryFallback && !config.isProd) {
+    logger.warn(
+      'Local MongoDB daemon unreachable; starting development mongodb-memory-server instance (ephemeral data).'
+    );
+    const { MongoMemoryServer } = require('mongodb-memory-server');
+    memoryServer = await MongoMemoryServer.create({
+      instance: { dbName: 'ai_website_detector' },
+    });
+    const memUri = memoryServer.getUri();
+    await mongoose.connect(memUri);
+    dbStatus = {
+      connected: true,
+      mode: 'memory-server-dev',
+      uriHost: '127.0.0.1 (ephemeral dev mongod)',
+      lastError: null,
+    };
+    logger.warn({ mode: dbStatus.mode }, 'Development MongoMemoryServer connected');
+    return mongoose.connection;
+  }
+
+  throw new Error(`Unable to connect to MongoDB: ${dbStatus.lastError}`);
+}
+
+async function disconnectDatabase() {
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
+  if (memoryServer) {
+    await memoryServer.stop();
+    memoryServer = null;
+  }
+  dbStatus.connected = false;
+}
+
+function getDatabaseStatus() {
+  return {
+    ...dbStatus,
+    readyState: mongoose.connection.readyState,
+  };
+}
+
+module.exports = {
+  connectDatabase,
+  disconnectDatabase,
+  getDatabaseStatus,
+};

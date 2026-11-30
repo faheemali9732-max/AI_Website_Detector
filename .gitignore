@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Environment variables (never commit secrets)
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+ai_engine/.env
+
+# Builds & outputs
+dist/
+build/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Uploads & runtime artifacts
+backend/uploads/*
+!backend/uploads/quarantine/
+backend/uploads/quarantine/*
+!backend/uploads/quarantine/.gitkeep
+*.log
+logs/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

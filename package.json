@@ -1,0 +1,30 @@
+{
+  "name": "ai-website-detector",
+  "version": "1.0.0",
+  "description": "AI Website Detector — Enterprise-Grade Full-Stack AI Cybersecurity, Fraud Detection and Digital Verification Platform",
+  "private": true,
+  "scripts": {
+    "install:all": "node scripts/install-all.js",
+    "dev": "node scripts/dev-runner.js",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:ai": "py ai_engine/app.py",
+    "train:ai": "py ai_engine/training/train_models.py",
+    "seed:db": "node backend/src/utils/seedRunner.js",
+    "build": "npm --prefix frontend run build",
+    "start": "concurrently -n \"BACKEND,AI_ENGINE\" -c \"cyan,magenta\" \"npm --prefix backend start\" \"py ai_engine/app.py\"",
+    "test": "node scripts/run-all-tests.js",
+    "test:backend": "npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "test:ai": "py -m pytest ai_engine/tests -v",
+    "test:e2e": "npx playwright test",
+    "health": "node scripts/health-check.js",
+    "lint": "npm --prefix backend run lint && npm --prefix frontend run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "application": "AI Website Detector",
+  "generated_at": "2026-11-29T15:24:03.822283+00:00",
+  "xgboost_included": false,
+  "tasks": [
+    {
+      "task": "url_phishing_detection",
+      "dataset_rows": 867,
+      "train_rows": 693,
+      "test_rows": 174,
+      "class_balance": {
+        "legitimate": 418,
+        "malicious": 449
+      },
+      "selected_model": "LogisticRegression",
+      "candidates": [
+        {
+          "algorithm": "LogisticRegression",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              84,
+              0
+            ],
+            [
+              0,
+              90
+            ]
+          ]
+        },
+        {
+          "algorithm": "DecisionTree",
+          "accuracy": 0.9943,
+          "precision": 0.989,
+          "recall": 1.0,
+          "f1_score": 0.9945,
+          "roc_auc": 0.994,
+          "confusion_matrix": [
+            [
+              83,
+              1
+            ],
+            [
+              0,
+              90
+            ]
+          ]
+        },
+        {
+          "algorithm": "RandomForest",
+          "accuracy": 0.9943,
+          "precision": 0.989,
+          "recall": 1.0,
+          "f1_score": 0.9945,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              83,
+              1
+            ],
+            [
+              0,
+              90
+            ]
+          ]
+        },
+        {
+          "algorithm": "GradientBoosting",
+          "accuracy": 0.9943,
+          "precision": 0.989,
+          "recall": 1.0,
+          "f1_score": 0.9945,
+          "roc_auc": 0.9939,
+          "confusion_matrix": [
+            [
+              83,
+              1
+            ],
+            [
+              0,
+              90
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "task": "scam_message_detection",
+      "dataset_rows": 271,
+      "train_rows": 216,
+      "test_rows": 55,
+      "selected_model": "TFIDF_LogisticRegression",
+      "candidates": [
+        {
+          "algorithm": "TFIDF_LogisticRegression",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              28,
+              0
+            ],
+            [
+              0,
+              27
+            ]
+          ]
+        },
+        {
+          "algorithm": "TFIDF_DecisionTree",
+          "accuracy": 0.9455,
+          "precision": 0.9,
+          "recall": 1.0,
+          "f1_score": 0.9474,
+          "roc_auc": 0.9464,
+          "confusion_matrix": [
+            [
+              25,
+              3
+            ],
+            [
+              0,
+              27
+            ]
+          ]
+        },
+        {
+          "algorithm": "TFIDF_RandomForest",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              28,
+              0
+            ],
+            [
+              0,
+              27
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "task": "fake_review_detection",
+      "dataset_rows": 177,
+      "train_rows": 141,
+      "test_rows": 36,
+      "selected_model": "TFIDF_LogisticRegression",
+      "candidates": [
+        {
+          "algorithm": "TFIDF_LogisticRegression",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              21,
+              0
+            ],
+            [
+              0,
+              15
+            ]
+          ]
+        },
+        {
+          "algorithm": "TFIDF_DecisionTree",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              21,
+              0
+            ],
+            [
+              0,
+              15
+            ]
+          ]
+        },
+        {
+          "algorithm": "TFIDF_RandomForest",
+          "accuracy": 1.0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "roc_auc": 1.0,
+          "confusion_matrix": [
+            [
+              21,
+              0
+            ],
+            [
+              0,
+              15
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

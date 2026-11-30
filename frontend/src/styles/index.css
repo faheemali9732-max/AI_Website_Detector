@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="dark"] {
+  --bg-midnight: #050B18;
+  --bg-deep: #0B1426;
+  --bg-surface: #111D32;
+  --bg-surface-elevated: #16243D;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --accent-blue: #2563EB;
+  --accent-cyan: #06B6D4;
+  --accent-purple: #8B5CF6;
+  --risk-low: #22C55E;
+  --risk-warn: #F59E0B;
+  --risk-high: #EF4444;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --glass-bg: rgba(17, 29, 50, 0.72);
+}
+
+[data-theme="light"] {
+  --bg-midnight: #F1F5F9;
+  --bg-deep: #FFFFFF;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: #F8FAFC;
+  --border-subtle: rgba(15, 23, 42, 0.12);
+  --accent-blue: #2563EB;
+  --accent-cyan: #0891B2;
+  --accent-purple: #7C3AED;
+  --risk-low: #16A34A;
+  --risk-warn: #D97706;
+  --risk-high: #DC2626;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --glass-bg: rgba(255, 255, 255, 0.85);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg-midnight);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+.gradient-text {
+  background: linear-gradient(135deg, #38BDF8 0%, #2563EB 45%, #8B5CF6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+@keyframes scanPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.98); }
+  50% { opacity: 1; transform: scale(1.02); }
+}
+
+.scan-pulse {
+  animation: scanPulse 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-pulse {
+    animation: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  aside, header, .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+  }
+}
