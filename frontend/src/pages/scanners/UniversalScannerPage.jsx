@@ -105,8 +105,12 @@ export default function UniversalScannerPage() {
     const cleanedText = String(res.text || '').trim();
     const isPayment = /^(upi:|bitcoin:|ethereum:|pay:|raast:|iban:|000201)/i.test(cleanedText);
     const isIsbn10 = /^\d{9}[\dX]$/i.test(cleanedText.replace(/[-\s]/g, ''));
+    const hasGs1Structure = /[\u001d]|^\](d2|C1|Q3|e0)|^\((?:00|01|02)\)/.test(cleanedText);
     const isBarcode =
-      (/^\d{8,14}$/.test(cleanedText) || isIsbn10 || /EAN|UPC|CODE_128|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res.format)) &&
+      (/^\d{8,14}$/.test(cleanedText) ||
+        isIsbn10 ||
+        hasGs1Structure ||
+        /EAN|UPC|CODE_128|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res.format)) &&
       !isPayment;
 
     if (isPayment) {

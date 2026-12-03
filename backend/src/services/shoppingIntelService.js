@@ -3,6 +3,7 @@ const { lookupBarcode, fetchExchangeRates } = require('../providers/commerceAndA
 const { analyzeWebsite } = require('./websiteIntelService');
 const { callAiEngine } = require('./aiEngineClient');
 const { buildExplainableReport } = require('./riskScoringService');
+const { parseGs1Payload } = require('./gs1ParserService');
 
 function validateGtinCheckDigit(code) {
   const digits = String(code || '').replace(/\D/g, '');
@@ -50,7 +51,9 @@ async function verifyProduct(payload, userId = null) {
   let barcodeRegistry = null;
 
   if (barcode) {
-    barcodeValidation = validateGtinCheckDigit(barcode);
+    const gs1 = parseGs1Payload(barcode);
+    const effectiveBarcode = gs1.isGs1 && gs1.gtin ? gs1.gtin : barcode;
+    barcodeValidation = validateGtinCheckDigit(effectiveBarcode);
     if (!barcodeValidation.validFormat) {
       factors.push({
         code: 'INVALID_BARCODE_CHECKDIGIT',
@@ -69,7 +72,10 @@ async function verifyProduct(payload, userId = null) {
         evidence: `${barcodeValidation.reason} Note: Counterfeiters can copy valid barcodes.`,
         source: 'identifier_validation',
       });
-      barcodeRegistry = await lookupBarcode(barcode, userId);
+      barcodeRegistry = await lookupBarcode(effectiveBarcode, userId, {
+        additionalCodes: gs1.lookupCandidates || [],
+        isPharmaceuticalCandidate: Boolean(gs1.hasPharmaceuticalPackagingIndicators),
+      });
       providerStatuses.barcodeLookup = barcodeRegistry.status;
       if (barcodeRegistry.status === 'ok' && barcodeRegistry.data?.found) {
         dataSources.push(barcodeRegistry.provider);

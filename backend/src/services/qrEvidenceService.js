@@ -2,16 +2,14 @@ const { Scan, ScamReport } = require('../models');
 const { analyzeLink } = require('./linkScannerService');
 const { buildExplainableReport } = require('./riskScoringService');
 const { AUTHORITATIVE_BRAND_DOMAINS } = require('./brandRegistryService');
+const { parseGs1Payload, formatGs1Date } = require('./gs1ParserService');
 
 function parseGs1Date(raw) {
-  const m = String(raw || '').match(/^(\d{2})(\d{2})(\d{2})$/);
-  if (!m) return null;
-  const year = 2000 + Number(m[1]);
-  return `${year}-${m[2]}-${m[3]}`;
+  return formatGs1Date(raw);
 }
 
 function extractProductIdentifiersFromQr(rawPayload = '') {
-  const payload = String(rawPayload || '').trim();
+  const payload = String(rawPayload || '');
   const out = {
     gtin: null,
     serialNumber: null,
@@ -20,12 +18,33 @@ function extractProductIdentifiersFromQr(rawPayload = '') {
     brandHint: null,
     manufacturingDate: null,
     expiryDate: null,
+    bestBeforeDate: null,
+    sscc: null,
+    netWeightKg: null,
+    explicitCountryOfOriginCode: null,
     gs1DigitalLink: false,
+    gs1Parsed: null,
   };
-  if (!payload) return out;
+  if (!payload.trim() && !payload.includes('\u001d')) return out;
 
-  if (/^\d{8,14}$/.test(payload)) {
-    out.gtin = payload;
+  const gs1 = parseGs1Payload(payload);
+  if (gs1.isGs1) {
+    out.gs1Parsed = gs1;
+    out.gtin = gs1.gtin;
+    out.serialNumber = gs1.serialNumber;
+    out.batchNumber = gs1.batchNumber;
+    out.manufacturingDate = gs1.productionDate || gs1.packagingDate || null;
+    out.expiryDate = gs1.expiryDate;
+    out.bestBeforeDate = gs1.bestBeforeDate;
+    out.sscc = gs1.sscc;
+    out.netWeightKg = gs1.netWeightKg;
+    out.explicitCountryOfOriginCode = gs1.explicitCountryOfOriginCode;
+    return out;
+  }
+
+  const trimmed = payload.trim();
+  if (/^\d{8,14}$/.test(trimmed)) {
+    out.gtin = trimmed;
     return out;
   }
 

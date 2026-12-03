@@ -332,7 +332,11 @@ export default function ProductVerificationPage() {
             enableCodeDecode
             autoDecodeOnUpload
             onCodeDecoded={(res) => {
-              const isBc = /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) || /EAN|UPC|CODE_128|CODE_39|ITF|PDF_417|CODABAR|AZTEC/i.test(res.format);
+              const hasGs1Structure = /[\u001d]|^\](d2|C1|Q3|e0)|^\((?:00|01|02)\)/.test(res.text);
+              const isBc =
+                /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) ||
+                hasGs1Structure ||
+                /EAN|UPC|CODE_128|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res.format);
               if (isBc) setForm((p) => ({ ...p, barcode: res.text }));
               else setForm((p) => ({ ...p, qrPayload: res.text }));
               triggerCodeLookup(res.text, res.format);
@@ -380,7 +384,11 @@ export default function ProductVerificationPage() {
           ]);
         }}
         onDetected={async (res) => {
-          const isBc = /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) || /EAN|UPC|CODE_128|CODE_39|ITF|PDF_417|CODABAR|AZTEC/i.test(res.format);
+          const hasGs1Structure = /[\u001d]|^\](d2|C1|Q3|e0)|^\((?:00|01|02)\)/.test(res.text);
+          const isBc =
+            /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) ||
+            hasGs1Structure ||
+            /EAN|UPC|CODE_128|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res.format);
           const nextForm = isBc ? { ...form, barcode: res.text } : { ...form, qrPayload: res.text };
           setForm(nextForm);
           await triggerCodeLookup(res.text, res.format);

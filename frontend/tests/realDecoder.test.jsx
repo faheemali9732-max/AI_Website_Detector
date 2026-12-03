@@ -11,6 +11,7 @@ import {
   encodeEan13Bits,
   encodeEan8Bits,
   render1DBarcodeToImageData,
+  renderDataMatrixToImageData,
   renderQrToImageData,
   rotateImageData90,
 } from './barcodeFixtures';
@@ -116,5 +117,16 @@ describe('Real Machine-Readable QR & Barcode Decoding Verification (Zero Decoder
     const stretchedRes = decodeLuminanceBufferWithZxing(stretched, roi.width, roi.height, { scanMode: 'barcode' });
     expect(stretchedRes.ok).toBe(true);
     expect(stretchedRes.text).toBe('4006381333931');
+  });
+
+  it('decodes real GS1 Data Matrix barcode payload accurately using zero decoder mocks', async () => {
+    const gs1Text = '01080026600231311727093010892200XV';
+    const dmCanvas = createMockCanvasFromImageData(
+      renderDataMatrixToImageData(gs1Text, { frameWidth: 480, frameHeight: 480, modulePx: 8 })
+    );
+    const dmRes = await decodeCanvasFrame(dmCanvas, { scanMode: 'barcode' });
+    expect(dmRes.ok).toBe(true);
+    expect(dmRes.format).toBe('DATA_MATRIX');
+    expect(dmRes.text).toBe(gs1Text);
   });
 });

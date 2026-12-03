@@ -276,18 +276,59 @@ function normalizeOpenLibrarySearchProduct(raw, code) {
   };
 }
 
+function normalizeOpenFdaDrugProduct(raw, code) {
+  const item = Array.isArray(raw?.results) ? raw.results[0] : null;
+  if (!item) return null;
+  const openfda = item.openfda || {};
+  const brand = Array.isArray(openfda.brand_name) ? openfda.brand_name[0] : null;
+  const generic = Array.isArray(openfda.generic_name) ? openfda.generic_name[0] : null;
+  const mfr = Array.isArray(openfda.manufacturer_name) ? openfda.manufacturer_name[0] : null;
+  const title = brand || generic || null;
+  if (!title) return null;
+  const desc = Array.isArray(item.indications_and_usage) ? item.indications_and_usage[0] : Array.isArray(item.purpose) ? item.purpose[0] : null;
+  const warnings = Array.isArray(item.warnings) ? item.warnings[0] : null;
+  const usage = Array.isArray(item.dosage_and_administration) ? item.dosage_and_administration[0] : null;
+  return {
+    found: true,
+    matchedProvider: 'openfda_drug_label',
+    title,
+    productName: generic && brand && generic.toLowerCase() !== brand.toLowerCase() ? `${brand} (${generic})` : title,
+    brand: mfr || brand || null,
+    brandName: mfr || brand || null,
+    manufacturerName: mfr || null,
+    category: 'Medicines & Healthcare (FDA Indexed)',
+    productCategory: 'Medicines & Healthcare (FDA Indexed)',
+    modelNumber: Array.isArray(openfda.product_ndc) ? openfda.product_ndc[0] : null,
+    description: desc ? String(desc).slice(0, 600) : null,
+    ingredients: Array.isArray(item.active_ingredient) ? item.active_ingredient.join('; ').slice(0, 500) : null,
+    usageInstructions: usage ? String(usage).slice(0, 500) : null,
+    storageInstructions: Array.isArray(item.storage_and_handling) ? String(item.storage_and_handling[0]).slice(0, 300) : null,
+    barcode: code,
+    gtin: code,
+    specifications: warnings ? { safetyWarnings: String(warnings).slice(0, 400) } : {},
+    countryOfManufacture: null,
+    officialWebsite: 'https://open.fda.gov/',
+    stores: [],
+    pricing: null,
+  };
+}
+
 async function lookupBarcode(barcode, userId = null, options = {}) {
   const rawTrimmed = String(barcode || '').trim();
   const compactIsbn = rawTrimmed.replace(/[-\s]/g, '').toUpperCase();
   const digits = /^\d{9}[\dX]$/.test(compactIsbn) ? compactIsbn : rawTrimmed.replace(/\D/g, '') || rawTrimmed;
   const expanded = expandUpcEToA(digits);
-  const candidateCodes = expanded && expanded !== digits ? [digits, expanded] : [digits];
+  const gtin13Equiv = digits.length === 14 && digits.startsWith('0') ? digits.slice(1) : null;
+  const extraCodes = Array.isArray(options.additionalCodes) ? options.additionalCodes.map((c) => String(c || '').trim()).filter(Boolean) : [];
+  const candidateCodes = Array.from(new Set([digits, expanded, gtin13Equiv, ...extraCodes].filter(Boolean)));
   const sourcesTried = [];
 
   // 1. Check MongoDB ProductCatalogCache unless bypassed
   if (!options.bypassCache && ProductCatalogCache?.db?.readyState === 1) {
     try {
-      const cached = await ProductCatalogCache.findOne({ code: { $in: candidateCodes } }).lean();
+      const cached = await ProductCatalogCache.findOne({ code: { $in: candidateCodes } })
+        .sort({ found: -1, updatedAt: -1 })
+        .lean();
       if (cached && cached.expiresAt && new Date(cached.expiresAt) > new Date()) {
         return {
           provider: cached.matchedProvider || 'mongodb_product_cache',
@@ -428,7 +469,16 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
       parse: (raw, c) => normalizeOpenFactsProduct('open_products_facts', raw, c),
     },
   ];
-  const publicLookupDefs = isIsbn ? [...isbnDefs, ...retailDefs] : retailDefs;
+  const pharmaDefs = options.isPharmaceuticalCandidate
+    ? [
+        {
+          provider: 'openfda_drug_label',
+          buildUrl: (c) => `https://api.fda.gov/drug/label.json?search=openfda.upc:"${encodeURIComponent(c)}"&limit=1`,
+          parse: (raw, c) => normalizeOpenFdaDrugProduct(raw, c),
+        },
+      ]
+    : [];
+  const publicLookupDefs = isIsbn ? [...isbnDefs, ...retailDefs] : [...retailDefs, ...pharmaDefs];
 
   let matchedProduct = null;
   let anyReachableNotFound = false;

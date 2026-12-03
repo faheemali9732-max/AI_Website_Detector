@@ -1,4 +1,5 @@
 const { lookupBarcode } = require('../providers/commerceAndAiProviders');
+const { parseGs1Payload, validateGs1GtinChecksum } = require('./gs1ParserService');
 
 function expandUpcEToUpcA(upce) {
   const digits = String(upce || '').replace(/\D/g, '');
@@ -31,12 +32,50 @@ function expandUpcEToUpcA(upce) {
 }
 
 function validateBarcodeIdentifier(rawCode, formatHint = '') {
-  const trimmed = String(rawCode || '').trim();
+  const rawStr = String(rawCode || '');
+  const trimmed = rawStr.trim();
   const digits = trimmed.replace(/\D/g, '');
   const upperHint = String(formatHint || '').toUpperCase();
 
-  if (!trimmed) {
+  if (!trimmed && !rawStr.includes('\u001d')) {
     return { valid: false, format: 'NONE', reason: 'No barcode provided.' };
+  }
+
+  // Parse structured GS1 Element Strings (GS1 Data Matrix, GS1-128, GS1 QR, HRI parenthesized AIs) before generic format checks
+  const gs1 = parseGs1Payload(rawStr);
+  if (gs1.isGs1 && gs1.gtin) {
+    const check = validateGs1GtinChecksum(gs1.gtin);
+    const fmt =
+      upperHint === 'DATA_MATRIX' || gs1.gs1Format === 'GS1_DATA_MATRIX'
+        ? 'GS1_DATA_MATRIX'
+        : upperHint === 'CODE_128' || gs1.gs1Format === 'GS1_128'
+          ? 'GS1_128'
+          : upperHint === 'QR_CODE' || gs1.gs1Format === 'GS1_QR'
+            ? 'GS1_QR'
+            : gs1.gs1Format || 'GS1_ELEMENT_STRING';
+    return {
+      valid: check.valid,
+      format: fmt,
+      rawFormat: upperHint || fmt,
+      normalizedCode: gs1.gtin,
+      lookupCandidates: gs1.lookupCandidates,
+      checksumApplicable: true,
+      gs1Parsed: gs1,
+      reason: check.valid
+        ? `Valid GS1 ${fmt} container with GTIN ${gs1.gtin} (checksum valid). Note: Decoded AI values represent encoded barcode data, not verified manufacturer records.`
+        : `GS1 ${fmt} GTIN ${gs1.gtin} checksum mismatch (expected ${check.expected}, got ${check.actual}).`,
+    };
+  }
+  if (gs1.isGs1 && gs1.sscc) {
+    return {
+      valid: gs1.sscc.length === 18,
+      format: 'GS1_SSCC',
+      normalizedCode: gs1.sscc,
+      lookupCandidates: [],
+      checksumApplicable: false,
+      gs1Parsed: gs1,
+      reason: 'GS1 Serial Shipping Container Code (AI 00) decoded.',
+    };
   }
 
   const compactUpper = trimmed.replace(/[-\s]/g, '').toUpperCase();
@@ -204,6 +243,7 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
   const validation = validateBarcodeIdentifier(barcode, formatHint);
   const factors = [];
   let registry = null;
+  const gs1 = validation.gs1Parsed || null;
 
   const normDigits = String(validation.normalizedCode || barcode || '').replace(/\D/g, '');
   if (!validation.valid) {
@@ -235,6 +275,38 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
       source: 'barcode_intelligence',
     });
 
+    if (gs1?.isGs1) {
+      const encodedParts = [
+        gs1.gtin && `AI 01 GTIN ${gs1.gtin}`,
+        gs1.expiryDate && `AI 17 Expiry ${gs1.expiryDate}`,
+        gs1.bestBeforeDate && `AI 15 Best Before ${gs1.bestBeforeDate}`,
+        gs1.productionDate && `AI 11 Mfg ${gs1.productionDate}`,
+        gs1.batchNumber && `AI 10 Batch ${gs1.batchNumber}`,
+        gs1.serialNumber && `AI 21 Serial ${gs1.serialNumber}`,
+        gs1.explicitCountryOfOriginCode && `AI 422 Origin ISO ${gs1.explicitCountryOfOriginCode}`,
+      ].filter(Boolean);
+      if (encodedParts.length > 0) {
+        factors.push({
+          code: 'GS1_STRUCTURED_ENCODED_DATA',
+          title: 'GS1 Application Identifiers Decoded (Encoded Symbol Data Only)',
+          severity: 'info',
+          weight: 0,
+          evidence: `Structured fields extracted: ${encodedParts.join(', ')}. ${gs1.encodedOnlyNote}`,
+          source: 'gs1_parser',
+        });
+      }
+      if (gs1.isExpired) {
+        factors.push({
+          code: 'EXPIRED_PRODUCT_INDICATOR',
+          title: 'Encoded GS1 Expiry / Best-Before Date Has Passed',
+          severity: 'high',
+          weight: 32,
+          evidence: `Encoded expiry/best-before date (${gs1.expiryDate || gs1.bestBeforeDate}) is earlier than today's UTC date.`,
+          source: 'gs1_parser',
+        });
+      }
+    }
+
     if (normDigits.length >= 8 && /^(\d)\1{7,}$/.test(normDigits)) {
       factors.push({
         code: 'SYNTHETIC_PLACEHOLDER_BARCODE',
@@ -244,7 +316,7 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
         evidence: `Identifier "${normDigits}" consists solely of repeated identical digits — typical of placeholder test labels or fabricated packaging.`,
         source: 'fake_barcode_detector',
       });
-    } else if (normDigits.length === 13 && (/^(02|2[0-9])/.test(normDigits))) {
+    } else if (normDigits.length === 13 && /^(02|2[0-9])/.test(normDigits)) {
       factors.push({
         code: 'GS1_INTERNAL_RESTRICTED_PREFIX',
         title: 'Store-Internal / Variable-Weight GS1 Prefix (02 / 20–29)',
@@ -256,7 +328,10 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
     }
 
     if (validation.normalizedCode && /^(\d{8,14}|\d{9}[\dX])$/i.test(validation.normalizedCode)) {
-      registry = await lookupBarcode(validation.normalizedCode, userId);
+      registry = await lookupBarcode(validation.normalizedCode, userId, {
+        additionalCodes: validation.lookupCandidates || [],
+        isPharmaceuticalCandidate: Boolean(gs1?.hasPharmaceuticalPackagingIndicators),
+      });
       if (registry.status === 'ok' && registry.data?.found) {
         const regBrand = (registry.data.brand || '').toLowerCase();
         const regTitle = (registry.data.title || '').toLowerCase();
@@ -286,6 +361,7 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
 
   return {
     validation,
+    gs1Parsed: gs1,
     registry: registry?.data || null,
     registryStatus: registry?.status || 'skipped',
     registryReason: registry?.reason || null,

@@ -3,6 +3,7 @@ const { classifyQrContent, extractProductIdentifiersFromQr, analyzeQrEvidence } 
 const { lookupManufacturerRecord } = require('./brandRegistryService');
 const { classifyScannedContent } = require('./contentClassifierService');
 const { analyzeUtilityBill } = require('./utilityBillService');
+const { parseGs1Payload } = require('./gs1ParserService');
 const { searchCatalogByQueryHint } = require('../providers/commerceAndAiProviders');
 
 function computeAuthenticityAssessment({
@@ -146,9 +147,10 @@ async function lookupProductFromCode(
   { code = '', formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto', ocrText = '', preferredCategory = '' },
   userId = null
 ) {
-  const raw = String(code || '').trim();
-  const compactIsbnCheck = raw.replace(/[-\s]/g, '');
-  if (!raw && !String(ocrText || '').trim()) {
+  const raw = String(code || '');
+  const trimmed = raw.trim();
+  const compactIsbnCheck = trimmed.replace(/[-\s]/g, '');
+  if (!trimmed && !raw.includes('\u001d') && !String(ocrText || '').trim()) {
     return {
       found: false,
       detectedKind: 'none',
@@ -166,22 +168,24 @@ async function lookupProductFromCode(
     preferredCategory,
   });
 
-  const qrContentType = raw ? classifyQrContent(raw) : 'text';
+  const qrContentType = trimmed || raw.includes('\u001d') ? classifyQrContent(raw) : 'text';
   const extractedIds = raw ? extractProductIdentifiersFromQr(raw) : {};
+  const gs1Top = parseGs1Payload(raw);
   const isPureBarcode =
-    Boolean(raw) &&
+    Boolean(trimmed || raw.includes('\u001d')) &&
     (kind === 'barcode' ||
       (kind === 'auto' &&
         !['url', 'gs1_digital_link', 'payment_uri', 'contact_vcard', 'wifi_config'].includes(qrContentType) &&
-        (/^\d{8,14}$/.test(raw) ||
+        (/^\d{8,14}$/.test(trimmed) ||
           /^\d{9}[\dX]$/i.test(compactIsbnCheck) ||
-          /CODE_128|UPC|EAN|ITF|CODE_39|PDF_417|CODABAR|AZTEC|DATA_MATRIX|ISBN/i.test(formatHint))));
+          gs1Top.isGs1 ||
+          /CODE_128|CODE_93|UPC|EAN|ITF|CODE_39|PDF_417|CODABAR|AZTEC|DATA_MATRIX|GS1|ISBN/i.test(formatHint))));
 
   let barcodeIntel = null;
   let qrReport = null;
 
-  if (isPureBarcode || extractedIds.gtin) {
-    const codeToCheck = extractedIds.gtin || raw;
+  if (isPureBarcode || extractedIds.gtin || gs1Top.isGs1) {
+    const codeToCheck = gs1Top.isGs1 ? raw : (extractedIds.gtin || trimmed);
     barcodeIntel = await analyzeBarcodeIntelligence(
       {
         barcode: codeToCheck,
@@ -193,10 +197,10 @@ async function lookupProductFromCode(
     );
   }
 
-  if (raw && !isPureBarcode) {
+  if (trimmed && !isPureBarcode) {
     qrReport = await analyzeQrEvidence(
       {
-        decodedPayload: raw,
+        decodedPayload: trimmed,
         claimedBrand: claimedBrand || extractedIds.brandHint || '',
         claimedProductId: claimedModel || extractedIds.serialNumber || extractedIds.gtin || '',
         productContext: true,
@@ -239,6 +243,8 @@ async function lookupProductFromCode(
       ? analyzeUtilityBill({ ocrText: ocrText || '', barcode: raw, decodedCode: raw, formatHint })
       : null;
 
+  const gs1Data = barcodeIntel?.gs1Parsed || extractedIds.gs1Parsed || (gs1Top.isGs1 ? gs1Top : null);
+  const regStatus = barcodeIntel?.registryStatus || 'skipped';
   const productDetails = {
     found: Boolean(effectiveReg?.found),
     statusLabel: effectiveReg?.found
@@ -247,7 +253,10 @@ async function lookupProductFromCode(
         ? 'Unsupported or invalid identifier'
         : finalClassification.category === 'utility_bill_pk'
           ? 'Utility bill classification (not a retail catalog product)'
-          : 'Product not found in configured databases',
+          : regStatus === 'skipped'
+            ? 'Catalog lookup skipped (non-GTIN identifier)'
+            : 'Product not found in queried public databases',
+    registryStatus: regStatus,
     matchedProvider: effectiveReg?.matchedProvider || null,
     sourcesTried: effectiveReg?.sourcesTried || barcodeIntel?.registry?.sourcesTried || [],
     productName: effectiveReg?.productName || effectiveReg?.title || 'Not available from source',
@@ -263,26 +272,33 @@ async function lookupProductFromCode(
     materials: effectiveReg?.materials || 'Not available from source',
     storageInstructions: effectiveReg?.storageInstructions || 'Not available from source',
     usageInstructions: effectiveReg?.usageInstructions || 'Not available from source',
-    barcode: barcodeIntel?.validation?.normalizedCode || extractedIds.gtin || (isPureBarcode ? raw : null),
+    barcode: barcodeIntel?.validation?.normalizedCode || extractedIds.gtin || gs1Data?.gtin || (isPureBarcode ? trimmed : null),
     barcodeFormat: barcodeIntel?.validation?.format || null,
-    gtin: effectiveReg?.gtin || extractedIds.gtin || null,
+    gtin: effectiveReg?.gtin || gs1Data?.gtin || extractedIds.gtin || null,
     upc: effectiveReg?.upc || null,
-    ean: effectiveReg?.ean || null,
+    ean: effectiveReg?.ean || (gs1Data?.lookupCandidates?.find((c) => c.length === 13) || null),
     isbn10: effectiveReg?.isbn10 || (barcodeIntel?.validation?.format === 'ISBN-10' ? barcodeIntel.validation.normalizedCode : null),
     isbn13: effectiveReg?.isbn13 || (effectiveReg?.isbn && String(effectiveReg.isbn).length === 13 ? effectiveReg.isbn : null),
     authors: effectiveReg?.authors || effectiveReg?.specifications?.authors || null,
     publisher: effectiveReg?.publisher || effectiveReg?.specifications?.publisher || null,
     publishedDate: effectiveReg?.publishedDate || effectiveReg?.specifications?.publishedDate || null,
     pageCount: effectiveReg?.pageCount || effectiveReg?.specifications?.pageCount || null,
-    serialNumber: extractedIds.serialNumber || null,
-    batchNumber: extractedIds.batchNumber || null,
-    manufacturingDate: extractedIds.manufacturingDate || null,
-    expiryDate: extractedIds.expiryDate || null,
+    sscc: gs1Data?.sscc || null,
+    netWeightKg: gs1Data?.netWeightKg ?? null,
+    serialNumber: gs1Data?.serialNumber || extractedIds.serialNumber || null,
+    batchNumber: gs1Data?.batchNumber || extractedIds.batchNumber || null,
+    manufacturingDate: gs1Data?.productionDate || gs1Data?.packagingDate || extractedIds.manufacturingDate || null,
+    expiryDate: gs1Data?.expiryDate || gs1Data?.bestBeforeDate || extractedIds.expiryDate || null,
+    bestBeforeDate: gs1Data?.bestBeforeDate || extractedIds.bestBeforeDate || null,
+    gs1ApplicationIdentifiers: gs1Data?.applicationIdentifiers || null,
+    isExpired: Boolean(gs1Data?.isExpired),
     imageUrl: effectiveReg?.imageUrl || null,
     referenceImages: effectiveReg?.referenceImages || (effectiveReg?.imageUrl ? { front: effectiveReg.imageUrl } : {}),
     packageQuantity: effectiveReg?.packageQuantity || 'Not available from source',
     specifications: effectiveReg?.specifications || {},
-    countryOfManufacture: effectiveReg?.countryOfManufacture || 'Not available from source (never inferred from barcode prefix)',
+    countryOfManufacture:
+      effectiveReg?.countryOfManufacture ||
+      (gs1Data?.explicitCountryOfOriginCode ? `ISO 3166-1 numeric ${gs1Data.explicitCountryOfOriginCode} (encoded in AI 422)` : 'Not available from source (never inferred from barcode prefix)'),
     officialWebsite:
       effectiveReg?.officialWebsite ||
       (manufacturerVerification.officialDomains?.length ? `https://${manufacturerVerification.officialDomains[0]}` : 'Not available from source'),
@@ -340,10 +356,12 @@ async function lookupProductFromCode(
   });
 
   return {
-    code: raw,
+    code: trimmed || raw,
+    rawPayload: raw,
     detectedKind: isPureBarcode ? 'barcode' : qrContentType,
     detectedCategory: finalClassification.category,
     classification: finalClassification,
+    gs1Data,
     identifierValidation: barcodeIntel?.validation || null,
     extractedIdentifiers: extractedIds,
     productDetails,

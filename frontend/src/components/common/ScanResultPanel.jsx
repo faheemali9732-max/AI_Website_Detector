@@ -542,14 +542,25 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
                       ].filter(Boolean).join(' • ') || 'Not available from source'}
                     </div>
                   )}
-                  {(result.productDetails.manufacturingDate || result.productDetails.expiryDate || result.productDetails.batchNumber || result.productDetails.serialNumber) && (
-                    <div className="sm:col-span-2 font-mono text-[11px]">
-                      {[
-                        result.productDetails.manufacturingDate && `MFG: ${result.productDetails.manufacturingDate}`,
-                        result.productDetails.expiryDate && `EXP: ${result.productDetails.expiryDate}`,
-                        result.productDetails.batchNumber && `Batch: ${result.productDetails.batchNumber}`,
-                        result.productDetails.serialNumber && `S/N: ${result.productDetails.serialNumber}`,
-                      ].filter(Boolean).join(' • ')}
+                  {(result.productDetails.manufacturingDate || result.productDetails.expiryDate || result.productDetails.batchNumber || result.productDetails.serialNumber || result.productDetails.gtin || result.productDetails.sscc || result.productDetails.netWeightKg !== null) && (
+                    <div className="sm:col-span-2 font-mono text-[11px] space-y-1">
+                      <div>
+                        {[
+                          result.productDetails.gtin && `GTIN: ${result.productDetails.gtin}`,
+                          result.productDetails.sscc && `SSCC: ${result.productDetails.sscc}`,
+                          result.productDetails.manufacturingDate && `MFG: ${result.productDetails.manufacturingDate}`,
+                          result.productDetails.expiryDate && `EXP: ${result.productDetails.expiryDate}${result.productDetails.isExpired ? ' (EXPIRED)' : ''}`,
+                          result.productDetails.batchNumber && `Batch: ${result.productDetails.batchNumber}`,
+                          result.productDetails.serialNumber && `S/N: ${result.productDetails.serialNumber}`,
+                          result.productDetails.netWeightKg != null && `Net Weight: ${result.productDetails.netWeightKg} kg`,
+                        ].filter(Boolean).join(' • ')}
+                      </div>
+                      {result.productDetails.gs1ApplicationIdentifiers && (
+                        <div className="text-[10px] text-cyan-300">
+                          GS1 Encoded Application Identifiers (encoded barcode data only, not verified by manufacturer):{' '}
+                          {Object.entries(result.productDetails.gs1ApplicationIdentifiers).map(([ai, v]) => `(${ai}) ${v}`).join(' ')}
+                        </div>
+                      )}
                     </div>
                   )}
                   <div className="sm:col-span-2 break-all"><strong>Description:</strong> {result.productDetails.description || 'Not available from source'}</div>
@@ -724,11 +735,31 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
             <div className="p-4 rounded-xl border space-y-1.5 text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
               <div className="font-bold text-purple-400 uppercase tracking-wider">Barcode Intelligence</div>
               <div><strong>Format:</strong> {result.barcodeVerification.validation?.format} ({result.barcodeVerification.validation?.valid ? 'Checksum Valid' : 'Invalid'})</div>
-              <div className="font-mono"><strong>Code:</strong> {result.barcodeVerification.validation?.normalizedCode}</div>
+              <div className="font-mono"><strong>Normalized Identifier:</strong> {result.barcodeVerification.validation?.normalizedCode}</div>
+              {result.barcodeVerification.gs1Parsed?.isGs1 && (
+                <div className="p-2 rounded-lg border text-[11px] font-mono space-y-0.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div className="text-cyan-300 font-semibold">GS1 Encoded Fields (Decoded Only — Not Manufacturer Verified):</div>
+                  <div>
+                    {[
+                      result.barcodeVerification.gs1Parsed.gtin && `AI 01 GTIN: ${result.barcodeVerification.gs1Parsed.gtin}`,
+                      result.barcodeVerification.gs1Parsed.expiryDate && `AI 17 Expiry: ${result.barcodeVerification.gs1Parsed.expiryDate}`,
+                      result.barcodeVerification.gs1Parsed.batchNumber && `AI 10 Batch: ${result.barcodeVerification.gs1Parsed.batchNumber}`,
+                      result.barcodeVerification.gs1Parsed.serialNumber && `AI 21 Serial: ${result.barcodeVerification.gs1Parsed.serialNumber}`,
+                    ].filter(Boolean).join(' • ')}
+                  </div>
+                </div>
+              )}
               {result.barcodeVerification.registry?.found ? (
                 <div><strong>Registry Match:</strong> {result.barcodeVerification.registry.title} ({result.barcodeVerification.registry.brand || 'Unlisted brand'})</div>
               ) : (
-                <div style={{ color: 'var(--text-secondary)' }}>Registry: {result.barcodeVerification.registryReason || 'Product not found in configured databases'}</div>
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  Registry ({result.barcodeVerification.registryStatus || 'checked'}): {result.barcodeVerification.registryReason || 'Product not found in queried public databases'}
+                </div>
+              )}
+              {result.barcodeVerification.registry?.sourcesTried?.length > 0 && (
+                <div className="text-[10px] font-mono" style={{ color: 'var(--text-secondary)' }}>
+                  Lookup candidates &amp; sources: {result.barcodeVerification.registry.sourcesTried.map((s) => `${s.provider}[${s.codeQueried || 'id'}]:${s.status}`).join(' | ')}
+                </div>
               )}
             </div>
           )}

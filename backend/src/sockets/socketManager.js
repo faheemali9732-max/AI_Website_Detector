@@ -19,9 +19,10 @@ function parseCookieHeader(cookieHeader = '') {
 }
 
 function initSocketServer(httpServer) {
+  const { corsOriginCallback } = require('../utils/corsOrigins');
   io = new Server(httpServer, {
     cors: {
-      origin: config.frontendUrl,
+      origin: corsOriginCallback,
       credentials: true,
     },
   });

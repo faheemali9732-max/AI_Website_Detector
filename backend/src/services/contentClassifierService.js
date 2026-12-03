@@ -1,3 +1,5 @@
+const { parseGs1Payload } = require('./gs1ParserService');
+
 function detectUtilityBillFromText(rawText = '') {
   const text = String(rawText || '');
   const upper = text.toUpperCase();
@@ -188,6 +190,54 @@ function classifyScannedContent({
       candidateCategories: ['book_isbn', 'retail_product'],
       reasoning: 'Matches ISBN-10 or ISBN-13 (978/979) book prefix.',
     };
+  }
+
+  // Parse GS1 structured payloads (GS1 Data Matrix, GS1-128, GS1 QR, HRI parenthesized AIs) before generic format fallback
+  const gs1 = parseGs1Payload(decodedPayload);
+  if (gs1.isGs1) {
+    if (catalogProduct?.found) {
+      const catLower = `${catalogProduct.productCategory || ''} ${catalogProduct.productName || ''} ${catalogProduct.ingredients || ''}`.toLowerCase();
+      if (HEALTHCARE_RE.test(catLower)) {
+        return { category: 'medicine_healthcare', label: 'Medicines & Healthcare (GS1)', confidence: 0.94, uncertain: false, candidateCategories: [], reasoning: 'Matched GS1 GTIN healthcare/pharmaceutical catalog record.' };
+      }
+      if (FOOD_RE.test(catLower) || catalogProduct.matchedProvider === 'open_food_facts') {
+        return { category: 'food_beverage', label: 'Food & Beverages (GS1)', confidence: 0.92, uncertain: false, candidateCategories: [], reasoning: 'Matched GS1 GTIN food/beverage catalog record.' };
+      }
+      if (COSMETICS_RE.test(catLower) || catalogProduct.matchedProvider === 'open_beauty_facts') {
+        return { category: 'cosmetics_care', label: 'Cosmetics & Personal Care (GS1)', confidence: 0.92, uncertain: false, candidateCategories: [], reasoning: 'Matched GS1 GTIN cosmetics catalog record.' };
+      }
+      return { category: 'retail_product', label: 'Branded Product (GS1 Tracked)', confidence: 0.92, uncertain: false, candidateCategories: [], reasoning: 'Matched GS1 GTIN catalog record.' };
+    }
+    if (gs1.hasPharmaceuticalPackagingIndicators) {
+      return {
+        category: 'medicine_healthcare',
+        label: 'Medicines & Healthcare (GS1 Tracked Packaging)',
+        confidence: 0.82,
+        uncertain: true,
+        candidateCategories: ['medicine_healthcare', 'food_beverage', 'cosmetics_care', 'retail_product'],
+        reasoning: 'GS1 payload encodes GTIN + expiry date + batch/serial packaging indicators typical of serialized pharmaceutical or regulated healthcare packaging.',
+      };
+    }
+    if (gs1.sscc && !gs1.gtin) {
+      return {
+        category: 'shipping_logistics',
+        label: 'Shipping & Logistics Unit (GS1 SSCC)',
+        confidence: 0.9,
+        uncertain: false,
+        candidateCategories: ['shipping_logistics', 'serial_internal'],
+        reasoning: 'GS1 AI 00 Serial Shipping Container Code.',
+      };
+    }
+    if (gs1.gtin) {
+      return {
+        category: 'retail_product',
+        label: 'GS1 Packaged Item (GTIN Encoded)',
+        confidence: 0.78,
+        uncertain: true,
+        candidateCategories: ['retail_product', 'medicine_healthcare', 'food_beverage', 'cosmetics_care'],
+        reasoning: 'GS1 payload contains valid GTIN field routing to worldwide catalog lookup.',
+      };
+    }
   }
 
   if (catalogProduct?.found) {

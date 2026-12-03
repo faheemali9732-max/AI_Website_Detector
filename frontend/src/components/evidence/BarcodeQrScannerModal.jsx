@@ -874,7 +874,7 @@ export default function BarcodeQrScannerModal({
           className="relative rounded-xl overflow-hidden border bg-black aspect-video flex items-center justify-center cursor-pointer"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <video ref={videoRef} className="w-full h-full object-contain" muted playsInline />
+          <video ref={videoRef} className="w-full h-full object-contain" autoPlay muted playsInline />
           {scanning && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div

@@ -1,4 +1,4 @@
-import { BarcodeFormat, QRCodeWriter } from '@zxing/library';
+import { BarcodeFormat, DataMatrixWriter, QRCodeWriter } from '@zxing/library';
 
 const L_CODES = [
   '0001101', '0011001', '0010011', '0111101', '0100011',
@@ -165,6 +165,46 @@ export function renderQrToImageData(
       data[p] = fg;
       data[p + 1] = fg;
       data[p + 2] = fg;
+    }
+  }
+  return { data, width: frameWidth, height: frameHeight };
+}
+
+export function renderDataMatrixToImageData(
+  text,
+  { frameWidth = 480, frameHeight = 480, modulePx = 8, fg = 0, bg = 255 } = {}
+) {
+  const writer = new DataMatrixWriter();
+  const matrix = writer.encode(text, BarcodeFormat.DATA_MATRIX, 0, 0);
+  const mw = matrix.getWidth();
+  const mh = matrix.getHeight();
+  const scaledW = mw * modulePx;
+  const scaledH = mh * modulePx;
+  const data = new Uint8ClampedArray(frameWidth * frameHeight * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = bg;
+    data[i + 1] = bg;
+    data[i + 2] = bg;
+    data[i + 3] = 255;
+  }
+  const startX = Math.floor((frameWidth - scaledW) / 2);
+  const startY = Math.floor((frameHeight - scaledH) / 2);
+
+  for (let my = 0; my < mh; my += 1) {
+    for (let mx = 0; mx < mw; mx += 1) {
+      if (!matrix.get(mx, my)) continue;
+      for (let dy = 0; dy < modulePx; dy += 1) {
+        const py = startY + my * modulePx + dy;
+        if (py < 0 || py >= frameHeight) continue;
+        for (let dx = 0; dx < modulePx; dx += 1) {
+          const px = startX + mx * modulePx + dx;
+          if (px < 0 || px >= frameWidth) continue;
+          const p = (py * frameWidth + px) * 4;
+          data[p] = fg;
+          data[p + 1] = fg;
+          data[p + 2] = fg;
+        }
+      }
     }
   }
   return { data, width: frameWidth, height: frameHeight };

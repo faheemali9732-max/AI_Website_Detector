@@ -717,4 +717,128 @@ describe('Evidence-Based Scanners, Barcode/QR Intelligence & Security Tests', ()
       config.isTest = prevIsTest;
     }
   });
+
+  it('parses physical GS1 Data Matrix (AI 01/17/10/00/310n/422), queries GTIN-14 & GTIN-13 candidates, never returns 0/100 on catalog miss, and handles expired lots', async () => {
+    const axios = require('axios');
+    const config = require('../src/config/env');
+    const { parseGs1Payload } = require('../src/services/gs1ParserService');
+    const { validateBarcodeIdentifier, analyzeBarcodeIntelligence } = require('../src/services/barcodeIntelService');
+    const { classifyScannedContent } = require('../src/services/contentClassifierService');
+
+    const rawGs1 = '\u001d01080026600231311727093010892200XV';
+    const parsed = parseGs1Payload(rawGs1);
+    expect(parsed.isGs1).toBe(true);
+    expect(parsed.gtin).toBe('08002660023131');
+    expect(parsed.gtinChecksumValid).toBe(true);
+    expect(parsed.gtin13Equivalent).toBe('8002660023131');
+    expect(parsed.lookupCandidates).toEqual(['08002660023131', '8002660023131']);
+    expect(parsed.expiryDate).toBe('2027-09-30');
+    expect(parsed.batchNumber).toBe('892200XV');
+    expect(parsed.isExpired).toBe(false);
+    expect(parsed.encodedOnlyNote).toContain('not independent manufacturer verification');
+
+    // Symbology identifier ]d2, parenthesized HRI, SSCC (00), net weight (3102), and explicit origin (422)
+    const hriParsed = parseGs1Payload('(01)08002660023131(17)270930(10)892200XV');
+    expect(hriParsed.isGs1).toBe(true);
+    expect(hriParsed.gtin).toBe('08002660023131');
+    expect(hriParsed.expiryDate).toBe('2027-09-30');
+    expect(hriParsed.batchNumber).toBe('892200XV');
+
+    const d2Parsed = parseGs1Payload(']d2003061414112345678923102000250422840');
+    expect(d2Parsed.isGs1).toBe(true);
+    expect(d2Parsed.sscc).toBe('306141411234567892');
+    expect(d2Parsed.netWeightKg).toBe(2.5);
+    expect(d2Parsed.explicitCountryOfOriginCode).toBe('840');
+
+    // Validation & classification never classify GS1 Data Matrix into serial_internal or lose leading zero
+    const val = validateBarcodeIdentifier(rawGs1, 'DATA_MATRIX');
+    expect(val.valid).toBe(true);
+    expect(val.format).toBe('GS1_DATA_MATRIX');
+    expect(val.normalizedCode).toBe('08002660023131');
+
+    const cls = classifyScannedContent({ decodedPayload: rawGs1, barcode: rawGs1, formatHint: 'DATA_MATRIX' });
+    expect(cls.category).toBe('medicine_healthcare');
+    expect(cls.category).not.toBe('serial_internal');
+    expect(cls.uncertain).toBe(true);
+
+    // Catalog miss queries both 08002660023131 & 8002660023131 (+ OpenFDA pharma check) and never marks registryStatus as skipped
+    const { agent, csrfToken } = await createAndLoginUser('gs1-regression@example.com');
+    const prevIsTest = config.isTest;
+    const origAdapter = axios.defaults.adapter;
+    config.isTest = false;
+    axios.defaults.adapter = async (reqCfg) => ({
+      status: 404,
+      statusText: 'Not Found',
+      headers: { 'content-type': 'application/json' },
+      data: { status: 0 },
+      config: reqCfg,
+    });
+    try {
+      const intelMiss = await analyzeBarcodeIntelligence({ barcode: rawGs1, formatHint: 'DATA_MATRIX' });
+      expect(intelMiss.registryStatus).not.toBe('skipped');
+      expect(intelMiss.registryStatus).toBe('not_found');
+      const queriedCodes = Array.from(new Set((intelMiss.registry?.sourcesTried || []).map((s) => s.codeQueried).filter(Boolean)));
+      expect(queriedCodes).toContain('08002660023131');
+      expect(queriedCodes).toContain('8002660023131');
+      expect((intelMiss.registry?.sourcesTried || []).some((s) => s.provider === 'openfda_drug_label')).toBe(true);
+
+      const barcodeScanMiss = await agent
+        .post('/api/v1/scans/barcode')
+        .set('X-CSRF-Token', csrfToken)
+        .send({ barcode: rawGs1, formatHint: 'DATA_MATRIX', forceRescan: true })
+        .expect(200);
+      expect(barcodeScanMiss.body.data.result.riskCategory).toBe('Inconclusive');
+      expect(barcodeScanMiss.body.data.result.overallRiskScore).toBeNull();
+      expect(barcodeScanMiss.body.data.result.rawDetails.detectedCategory).toBe('medicine_healthcare');
+      expect(barcodeScanMiss.body.data.result.rawDetails.gs1Parsed.expiryDate).toBe('2027-09-30');
+      expect(barcodeScanMiss.body.data.result.rawDetails.gs1Parsed.batchNumber).toBe('892200XV');
+
+      // Universal scan with raw GS1 Data Matrix returns Inconclusive (not 0/100) and structured GS1 metadata
+      const uniMiss = await agent
+        .post('/api/v1/scans/universal')
+        .set('X-CSRF-Token', csrfToken)
+        .send({ barcode: rawGs1, formatHint: 'DATA_MATRIX' })
+        .expect(200);
+      expect(uniMiss.body.data.result.riskCategory).toBe('Inconclusive');
+      expect(uniMiss.body.data.result.overallRiskScore).toBeNull();
+      expect(uniMiss.body.data.result.rawDetails.detectedCategory).toBe('medicine_healthcare');
+      expect(uniMiss.body.data.result.barcodeVerification.gs1Parsed.gtin).toBe('08002660023131');
+
+      // Expired GS1 payload raises explicit expiry warning factor
+      const expiredIntel = await analyzeBarcodeIntelligence({
+        barcode: '\u001d01080026600231311720011510LOTEXP1',
+        formatHint: 'DATA_MATRIX',
+      });
+      expect(expiredIntel.gs1Parsed.isExpired).toBe(true);
+      expect(expiredIntel.factors.some((f) => f.code === 'EXPIRED_PRODUCT_INDICATOR')).toBe(true);
+    } finally {
+      axios.defaults.adapter = origAdapter;
+      config.isTest = prevIsTest;
+    }
+
+    // Equivalent GTIN-13 catalog hit returns full product metadata while preserving encoded GTIN-14, expiry, and batch
+    await ProductCatalogCache.create({
+      code: '8002660023131',
+      codeFormat: 'EAN-13',
+      found: true,
+      matchedProvider: 'open_food_facts',
+      productName: 'Test Pharma Syrup 100ml',
+      brandName: 'TestMed',
+      manufacturerName: 'TestMed Laboratories S.p.A.',
+      productCategory: 'Pharmaceutical / Health Product',
+      sourcesTried: [{ provider: 'open_food_facts', status: 'ok', codeQueried: '8002660023131' }],
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    });
+
+    const catHit = await agent
+      .post('/api/v1/scans/barcode')
+      .set('X-CSRF-Token', csrfToken)
+      .send({ barcode: rawGs1, formatHint: 'DATA_MATRIX', forceRescan: true })
+      .expect(200);
+    expect(catHit.body.data.result.productDetails.found).toBe(true);
+    expect(catHit.body.data.result.productDetails.productName).toBe('Test Pharma Syrup 100ml');
+    expect(catHit.body.data.result.rawDetails.gs1Parsed.gtin).toBe('08002660023131');
+    expect(catHit.body.data.result.rawDetails.gs1Parsed.expiryDate).toBe('2027-09-30');
+    expect(catHit.body.data.result.rawDetails.gs1Parsed.batchNumber).toBe('892200XV');
+  });
 });

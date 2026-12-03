@@ -47,6 +47,7 @@ const { verifyPhysicalBrandAndProduct } = require('../services/brandPhysicalServ
 const { lookupProductFromCode, computeAuthenticityAssessment } = require('../services/productLookupService');
 const { detectUtilityBillFromText } = require('../services/contentClassifierService');
 const { redactUtilityBillForPublicShare } = require('../services/utilityBillService');
+const { parseGs1Payload } = require('../services/gs1ParserService');
 const { lookupManufacturerRecord } = require('../services/brandRegistryService');
 const { generateGeminiProductIntelligence, generateGeminiScanInsight } = require('../services/aiEnrichmentService');
 const { buildExplainableReport, categorizeRiskScore } = require('../services/riskScoringService');
@@ -215,8 +216,12 @@ async function attachEvidenceToReport(report, req, userId) {
 }
 
 function detectUniversalInputType(input = '') {
-  const trimmed = String(input).trim();
+  const raw = String(input || '');
+  const trimmed = raw.trim();
   const compactIsbn = trimmed.replace(/[-\s]/g, '');
+  if (parseGs1Payload(raw).isGs1) {
+    return { detectedType: 'barcode', confidence: 0.95 };
+  }
   if (detectUtilityBillFromText(trimmed).isUtilityBill) {
     return { detectedType: 'utility_bill', confidence: 0.92 };
   }
@@ -395,7 +400,8 @@ async function universalScan(req, res, next) {
       report = await analyzeDataBreach({ email: effectiveInput }, req.user._id);
     } else if (type === 'product') {
       const isUrl = /^https?:\/\//i.test(effectiveInput) || (effectiveInput.includes('.') && !effectiveInput.includes(' '));
-      const isBarcode = /^\d{8,14}$|^\d{9}[\dX]$/i.test(effectiveInput.replace(/[-\s]/g, ''));
+      const isBarcode =
+        /^\d{8,14}$|^\d{9}[\dX]$/i.test(effectiveInput.replace(/[-\s]/g, '')) || parseGs1Payload(effectiveInput).isGs1;
       const lookup = isBarcode
         ? await lookupProductFromCode({ code: effectiveInput, formatHint, ocrText, preferredCategory, kind: 'barcode' }, req.user._id)
         : null;
@@ -582,6 +588,9 @@ async function scanProduct(req, res, next) {
         req.user._id
       );
       report.barcodeVerification = bc;
+      if (bc.gs1Parsed?.isGs1 && !report.detectedCategory) {
+        report.detectedCategory = bc.gs1Parsed.hasPharmaceuticalPackagingIndicators ? 'medicine_healthcare' : 'retail_product';
+      }
     }
 
     if (req.body.qrPayload) {

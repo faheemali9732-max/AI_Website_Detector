@@ -17,9 +17,8 @@ function createApp() {
   const app = express();
   app.set('trust proxy', 1);
 
-  const allowedOrigins = config.isProd
-    ? [config.frontendUrl]
-    : Array.from(new Set([config.frontendUrl, 'http://localhost:5173', 'http://127.0.0.1:5173']));
+  const { parseConfiguredOrigins, corsOriginCallback } = require('./utils/corsOrigins');
+  const allowedOrigins = parseConfiguredOrigins();
 
   app.use(
     helmet({
@@ -38,10 +37,7 @@ function createApp() {
 
   app.use(
     cors({
-      origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-        return callback(new Error('Origin not allowed by CORS'));
-      },
+      origin: corsOriginCallback,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],
