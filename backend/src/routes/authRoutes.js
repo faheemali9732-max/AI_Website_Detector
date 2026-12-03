@@ -15,7 +15,6 @@ const {
 
 const router = express.Router();
 
-router.get('/captcha', authController.getCaptcha);
 router.get('/csrf', authController.getCsrf);
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/verify-otp', otpLimiter, validate(verifyOtpSchema), authController.verifyRegistrationOtp);

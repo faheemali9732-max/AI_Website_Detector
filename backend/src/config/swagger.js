@@ -15,7 +15,6 @@ const swaggerSpec = {
   paths: {
     '/health': { get: { summary: 'Backend & service health status', responses: { 200: { description: 'Healthy' } } } },
     '/ready': { get: { summary: 'Database readiness probe', responses: { 200: { description: 'Ready' }, 503: { description: 'DB unavailable' } } } },
-    '/auth/captcha': { get: { summary: 'Generate server SVG CAPTCHA + accessible prompt', responses: { 200: { description: 'Challenge issued' } } } },
     '/auth/register': { post: { summary: 'Register account (pending OTP verification)', responses: { 201: { description: 'OTP issued' }, 409: { description: 'Account exists' } } } },
     '/auth/verify-otp': { post: { summary: 'Verify registration OTP and activate account', responses: { 200: { description: 'Verified' } } } },
     '/auth/login': { post: { summary: 'Authenticate user and issue HttpOnly JWT cookies', responses: { 200: { description: 'Authenticated' }, 401: { description: 'Invalid credentials' } } } },

@@ -7,6 +7,10 @@ const AppError = require('../utils/AppError');
 const OTP_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
+function isDummyTestEmail(email = '') {
+  return /(@example\.com|@example\.org|@example\.net|\.test|\.local)$/i.test(String(email || '').trim());
+}
+
 async function issueOtp({ userId = null, identifier, channel, purpose }) {
   const existing = await OTPVerification.findOne({
     identifier,
@@ -41,7 +45,7 @@ async function issueOtp({ userId = null, identifier, channel, purpose }) {
 
   let deliveryResult = { sent: false, provider: channel === 'email' ? 'smtp' : 'twilio', status: 'unavailable' };
 
-  if (channel === 'email' && isSmtpConfigured()) {
+  if (channel === 'email' && isSmtpConfigured() && !config.isTest && !isDummyTestEmail(identifier)) {
     deliveryResult = await sendEmail({
       to: identifier,
       subject: 'AI Website Detector — Security Verification Code (OTP)',

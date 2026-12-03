@@ -2,9 +2,10 @@ const config = require('../config/env');
 const { ProductCatalogCache } = require('../models');
 const { executeProviderRequest, unavailableProvider } = require('./baseProvider');
 const { isSmtpConfigured, isTwilioConfigured } = require('./communicationProviders');
+const { isIsbnCode } = require('../services/contentClassifierService');
 
 const PUBLIC_HEADERS = {
-  'User-Agent': 'AIWebsiteDetector/1.0 (+https://localhost)',
+  'User-Agent': 'AIWebsiteDetector/2.0 (https://localhost; support@aiwebsitedetector.local)',
   Accept: 'application/json',
 };
 
@@ -158,8 +159,127 @@ function normalizeUpcItemDbProduct(raw, code) {
   };
 }
 
+function normalizeGoogleBooksProduct(raw, code) {
+  const vol = Array.isArray(raw?.items) ? raw.items[0]?.volumeInfo : null;
+  if (!vol?.title) return null;
+  const authors = Array.isArray(vol.authors) ? vol.authors.join(', ') : null;
+  const img = vol.imageLinks?.thumbnail || vol.imageLinks?.smallThumbnail || null;
+  const safeImg = img ? img.replace(/^http:\/\//i, 'https://') : null;
+  return {
+    found: true,
+    matchedProvider: 'google_books',
+    title: vol.title,
+    productName: vol.title,
+    brand: vol.publisher || authors || 'Published Book',
+    brandName: vol.publisher || authors || 'Published Book',
+    manufacturerName: vol.publisher || authors || null,
+    category: Array.isArray(vol.categories) && vol.categories.length ? `Books / ${vol.categories[0]}` : 'Books & ISBN',
+    productCategory: Array.isArray(vol.categories) && vol.categories.length ? `Books / ${vol.categories[0]}` : 'Books & ISBN',
+    modelNumber: code,
+    description: vol.description ? String(vol.description).slice(0, 600) : null,
+    barcode: code,
+    gtin: code.length === 13 ? code : null,
+    ean: code.length === 13 ? code : null,
+    isbn: code,
+    imageUrl: safeImg,
+    referenceImages: safeImg ? { front: safeImg } : {},
+    packageQuantity: vol.pageCount ? `${vol.pageCount} pages` : null,
+    specifications: {
+      authors: authors || null,
+      publisher: vol.publisher || null,
+      publishedDate: vol.publishedDate || null,
+      pageCount: vol.pageCount || null,
+      language: vol.language || null,
+    },
+    countryOfManufacture: null,
+    officialWebsite: vol.infoLink || vol.canonicalVolumeLink || null,
+    stores: [],
+    pricing: null,
+  };
+}
+
+function normalizeOpenLibraryProduct(raw, code) {
+  const key = `ISBN:${code}`;
+  const book = raw?.[key];
+  if (!book?.title) return null;
+  const authors = Array.isArray(book.authors) ? book.authors.map((a) => a.name).filter(Boolean).join(', ') : null;
+  const publishers = Array.isArray(book.publishers) ? book.publishers.map((p) => p.name).filter(Boolean).join(', ') : null;
+  const coverUrl = book.cover?.large || book.cover?.medium || book.cover?.small || null;
+  return {
+    found: true,
+    matchedProvider: 'open_library',
+    title: book.title,
+    productName: book.title,
+    brand: publishers || authors || 'Published Book',
+    brandName: publishers || authors || 'Published Book',
+    manufacturerName: publishers || authors || null,
+    category: 'Books & ISBN',
+    productCategory: 'Books & ISBN',
+    modelNumber: code,
+    description: typeof book.notes === 'string' ? book.notes.slice(0, 600) : null,
+    barcode: code,
+    gtin: code.length === 13 ? code : null,
+    ean: code.length === 13 ? code : null,
+    isbn: code,
+    imageUrl: coverUrl,
+    referenceImages: coverUrl ? { front: coverUrl } : {},
+    packageQuantity: book.number_of_pages ? `${book.number_of_pages} pages` : null,
+    specifications: {
+      authors: authors || null,
+      publisher: publishers || null,
+      publishedDate: book.publish_date || null,
+      pageCount: book.number_of_pages || null,
+      subjects: Array.isArray(book.subjects) ? book.subjects.slice(0, 5).map((s) => s.name).join(', ') : null,
+    },
+    countryOfManufacture: null,
+    officialWebsite: book.url || null,
+    stores: [],
+    pricing: null,
+  };
+}
+
+function normalizeOpenLibrarySearchProduct(raw, code) {
+  const doc = Array.isArray(raw?.docs) ? raw.docs[0] : null;
+  if (!doc?.title) return null;
+  const authors = Array.isArray(doc.author_name) ? doc.author_name.join(', ') : null;
+  const publishers = Array.isArray(doc.publisher) ? doc.publisher.slice(0, 3).join(', ') : null;
+  const coverUrl = doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : null;
+  return {
+    found: true,
+    matchedProvider: 'open_library',
+    title: doc.title,
+    productName: doc.title,
+    brand: publishers || authors || 'Published Book',
+    brandName: publishers || authors || 'Published Book',
+    manufacturerName: publishers || authors || null,
+    category: 'Books & ISBN',
+    productCategory: 'Books & ISBN',
+    modelNumber: code,
+    description: Array.isArray(doc.subject) ? `Subjects: ${doc.subject.slice(0, 6).join(', ')}` : null,
+    barcode: code,
+    gtin: code.length === 13 ? code : null,
+    ean: code.length === 13 ? code : null,
+    isbn: code,
+    imageUrl: coverUrl,
+    referenceImages: coverUrl ? { front: coverUrl } : {},
+    packageQuantity: doc.number_of_pages_median ? `${doc.number_of_pages_median} pages` : null,
+    specifications: {
+      authors: authors || null,
+      publisher: publishers || null,
+      publishedDate: doc.first_publish_year ? String(doc.first_publish_year) : null,
+      pageCount: doc.number_of_pages_median || null,
+    },
+    countryOfManufacture: null,
+    officialWebsite: doc.key ? `https://openlibrary.org${doc.key}` : null,
+    stores: [],
+    pricing: null,
+  };
+}
+
 async function lookupBarcode(barcode, userId = null, options = {}) {
-  const digits = String(barcode || '').replace(/\D/g, '') || String(barcode || '').trim();
+  const rawTrimmed = String(barcode || '').trim();
+  const compactIsbn = rawTrimmed.replace(/[-\s]/g, '').toUpperCase();
+  const digits = /^\d{9}[\dX]$/.test(compactIsbn) ? compactIsbn : rawTrimmed.replace(/\D/g, '') || rawTrimmed;
   const expanded = expandUpcEToA(digits);
   const candidateCodes = expanded && expanded !== digits ? [digits, expanded] : [digits];
   const sourcesTried = [];
@@ -172,7 +292,7 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
         return {
           provider: cached.matchedProvider || 'mongodb_product_cache',
           available: true,
-          status: cached.found ? 'ok' : 'unavailable',
+          status: cached.found ? 'ok' : 'not_found',
           cached: true,
           data: {
             found: Boolean(cached.found),
@@ -266,8 +386,27 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
     };
   }
 
-  // 3. Free public product registries (OpenFoodFacts -> UPCitemdb public trial -> OpenBeautyFacts -> OpenProductsFacts)
-  const publicLookupDefs = [
+  const isIsbn = isIsbnCode(digits);
+
+  // 3. Free worldwide public product & book registries (run in parallel per code candidate for sub-5s latency)
+  const isbnDefs = [
+    {
+      provider: 'google_books',
+      buildUrl: (c) => `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(c)}`,
+      parse: (raw, c) => normalizeGoogleBooksProduct(raw, c),
+    },
+    {
+      provider: 'open_library',
+      buildUrl: (c) => `https://openlibrary.org/api/books?bibkeys=ISBN:${encodeURIComponent(c)}&format=json&jscmd=data`,
+      parse: (raw, c) => normalizeOpenLibraryProduct(raw, c),
+    },
+    {
+      provider: 'open_library_search',
+      buildUrl: (c) => `https://openlibrary.org/search.json?isbn=${encodeURIComponent(c)}&fields=key,title,author_name,publisher,first_publish_year,number_of_pages_median,cover_i,subject`,
+      parse: (raw, c) => normalizeOpenLibrarySearchProduct(raw, c),
+    },
+  ];
+  const retailDefs = [
     {
       provider: 'open_food_facts',
       buildUrl: (c) => `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(c)}.json`,
@@ -289,31 +428,44 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
       parse: (raw, c) => normalizeOpenFactsProduct('open_products_facts', raw, c),
     },
   ];
+  const publicLookupDefs = isIsbn ? [...isbnDefs, ...retailDefs] : retailDefs;
 
   let matchedProduct = null;
-  for (const codeCandidate of candidateCodes) {
-    if (!/^\d{8,14}$/.test(codeCandidate)) continue;
-    for (const def of publicLookupDefs) {
-      const provRes = await executeProviderRequest({
-        provider: def.provider,
-        endpoint: def.buildUrl(codeCandidate),
-        headers: PUBLIC_HEADERS,
-        timeoutMs: 4000,
-        retries: 0,
-        cacheKey: `${def.provider}:${codeCandidate}`,
-        userId,
-      });
+  let anyReachableNotFound = false;
 
-      const parsed = provRes.status === 'ok' ? def.parse(provRes.data, codeCandidate) : null;
+  for (const codeCandidate of candidateCodes) {
+    const cleanIsbn10 = codeCandidate.length === 10 && isIsbnCode(codeCandidate);
+    if (!/^\d{8,14}$/.test(codeCandidate) && !cleanIsbn10) continue;
+
+    const settled = await Promise.allSettled(
+      publicLookupDefs.map(async (def) => {
+        const provRes = await executeProviderRequest({
+          provider: def.provider,
+          endpoint: def.buildUrl(codeCandidate),
+          headers: PUBLIC_HEADERS,
+          timeoutMs: 6500,
+          retries: 1,
+          treat404AsNotFound: true,
+          cacheKey: `${def.provider}:${codeCandidate}`,
+          userId,
+        });
+        const parsed = provRes.status === 'ok' ? def.parse(provRes.data, codeCandidate) : null;
+        return { def, provRes, parsed };
+      })
+    );
+
+    for (const outcome of settled) {
+      if (outcome.status !== 'fulfilled') continue;
+      const { def, provRes, parsed } = outcome.value;
+      const effStatus = parsed ? 'ok' : (provRes.status === 'ok' || provRes.status === 'not_found') ? 'not_found' : provRes.status;
+      if (effStatus === 'not_found' || effStatus === 'ok') anyReachableNotFound = true;
       sourcesTried.push({
         provider: def.provider,
         codeQueried: codeCandidate,
-        status: parsed ? 'ok' : provRes.status === 'ok' ? 'not_found' : provRes.status,
+        status: effStatus,
       });
-
-      if (parsed) {
+      if (parsed && !matchedProduct) {
         matchedProduct = parsed;
-        break;
       }
     }
     if (matchedProduct) break;
@@ -391,8 +543,19 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
     };
   }
 
+  if (anyReachableNotFound) {
+    return {
+      provider: 'barcode_lookup',
+      available: true,
+      status: 'not_found',
+      data: { found: false, sourcesTried },
+      reason: 'Barcode not present in queried free public product/book databases.',
+      checkedAt: new Date().toISOString(),
+    };
+  }
+
   return {
-    ...unavailableProvider('barcode_lookup', 'Product not found across configured public product databases.'),
+    ...unavailableProvider('barcode_lookup', 'External product databases unavailable, rate-limited, or timed out.'),
     data: { found: false, sourcesTried },
   };
 }
@@ -469,7 +632,55 @@ async function queryFactCheck(claim, userId = null) {
   };
 }
 
-const GEMINI_MODEL_PRIORITY = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'];
+function getGeminiModelPriority() {
+  const configured = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL.trim()] : [];
+  return Array.from(
+    new Set([...configured, 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'].filter(Boolean))
+  );
+}
+
+async function searchCatalogByQueryHint(queryText = '', userId = null) {
+  const q = String(queryText || '').trim();
+  if (!q || q.length < 3 || config.isTest) {
+    return { found: false, provider: 'open_food_facts_search', matchType: 'none', product: null };
+  }
+  const [offRes, olRes] = await Promise.allSettled([
+    executeProviderRequest({
+      provider: 'open_food_facts_search',
+      endpoint: `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=2`,
+      headers: PUBLIC_HEADERS,
+      timeoutMs: 5500,
+      retries: 1,
+      treat404AsNotFound: true,
+      cacheKey: `off-search:${q.toLowerCase().slice(0, 80)}`,
+      userId,
+    }),
+    executeProviderRequest({
+      provider: 'open_library_search',
+      endpoint: `https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=2&fields=key,title,author_name,publisher,first_publish_year,number_of_pages_median,cover_i,isbn`,
+      headers: PUBLIC_HEADERS,
+      timeoutMs: 5500,
+      retries: 0,
+      treat404AsNotFound: true,
+      cacheKey: `ol-search:${q.toLowerCase().slice(0, 80)}`,
+      userId,
+    }),
+  ]);
+  const offProv = offRes.status === 'fulfilled' ? offRes.value : null;
+  const first = Array.isArray(offProv?.data?.products) ? offProv.data.products[0] : null;
+  if (offProv?.status === 'ok' && first && (first.product_name || first.brands)) {
+    const parsed = normalizeOpenFactsProduct('open_food_facts_search', { product: first }, first.code || 'OCR_MATCH');
+    if (parsed) {
+      return { found: true, provider: 'open_food_facts_search', matchType: 'query_fallback', product: parsed };
+    }
+  }
+  const olProv = olRes.status === 'fulfilled' ? olRes.value : null;
+  const olParsed = olProv?.status === 'ok' ? normalizeOpenLibrarySearchProduct(olProv.data, olProv.data?.docs?.[0]?.isbn?.[0] || 'OCR_BOOK') : null;
+  if (olParsed) {
+    return { found: true, provider: 'open_library', matchType: 'query_fallback', product: olParsed };
+  }
+  return { found: false, provider: 'open_food_facts_search', matchType: 'none', product: null };
+}
 
 async function callGeminiGenerate({
   prompt,
@@ -484,7 +695,15 @@ async function callGeminiGenerate({
 }) {
   const apiKey = config.providers.geminiApiKey;
   if (!apiKey || config.isTest) {
-    return { available: false, status: 'unavailable', provider: 'gemini_ai', model: null, text: null, reason: 'GEMINI_API_KEY unavailable or test mode active.' };
+    return {
+      available: false,
+      status: 'unavailable',
+      provider: 'gemini_ai',
+      model: null,
+      text: null,
+      attemptsSummary: [],
+      reason: 'GEMINI_API_KEY unavailable or test mode active.',
+    };
   }
 
   const userParts = [{ text: String(prompt || '').slice(0, 12000) }];
@@ -504,7 +723,16 @@ async function callGeminiGenerate({
   };
 
   let lastReason = 'Gemini API request failed.';
-  for (const model of GEMINI_MODEL_PRIORITY) {
+  let lastStatus = 'error';
+  const attemptsSummary = [];
+  const deadline = Date.now() + 18000;
+
+  for (const model of getGeminiModelPriority()) {
+    const remaining = deadline - Date.now();
+    if (remaining < 2000) {
+      lastReason = lastReason || 'Gemini enrichment time budget exceeded; fell back to deterministic analysis.';
+      break;
+    }
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     const res = await executeProviderRequest({
       provider: 'gemini_ai',
@@ -515,24 +743,46 @@ async function callGeminiGenerate({
         'x-goog-api-key': apiKey,
       },
       data: payload,
-      timeoutMs,
-      retries: 0,
+      timeoutMs: Math.min(timeoutMs, Math.max(4500, remaining)),
+      retries: remaining > 9000 ? 1 : 0,
+      retryBaseDelayMs: 350,
       cacheKey: cacheKey ? `${cacheKey}:${model}` : null,
       cacheTtlMs: 10 * 60 * 1000,
       userId,
     });
 
     const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    attemptsSummary.push({
+      model,
+      status: res.status === 'ok' && text ? 'ok' : res.status,
+      httpStatus: res.httpStatus || null,
+    });
+
     if (res.status === 'ok' && text) {
-      return { available: true, status: 'ok', provider: 'gemini_ai', model, text, reason: null };
+      return {
+        available: true,
+        status: 'ok',
+        provider: 'gemini_ai',
+        model,
+        text,
+        attemptsSummary,
+        reason: null,
+      };
     }
+
     lastReason = res.reason || lastReason;
-    if (res.status === 'rate_limited') {
-      return { available: false, status: 'rate_limited', provider: 'gemini_ai', model, text: null, reason: res.reason };
-    }
+    lastStatus = res.status || lastStatus;
   }
 
-  return { available: false, status: 'error', provider: 'gemini_ai', model: null, text: null, reason: lastReason };
+  return {
+    available: false,
+    status: lastStatus === 'rate_limited' ? 'rate_limited' : lastStatus === 'service_unavailable' ? 'service_unavailable' : 'error',
+    provider: 'gemini_ai',
+    model: null,
+    text: null,
+    attemptsSummary,
+    reason: lastReason,
+  };
 }
 
 async function queryConfiguredAiAssistant(prompt, systemContext, userId = null) {
@@ -597,6 +847,7 @@ function getAllProviderStatuses() {
 
 module.exports = {
   lookupBarcode,
+  searchCatalogByQueryHint,
   fetchExchangeRates,
   queryFactCheck,
   callGeminiGenerate,

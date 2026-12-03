@@ -1,18 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Eye, EyeOff, RefreshCw, ShieldCheck, UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck, UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
 import AuthLayout from '../../layouts/AuthLayout';
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
-
-const COUNTRY_CODES = [
-  { code: '+92', label: 'Pakistan (+92)' },
-  { code: '+1', label: 'USA/Canada (+1)' },
-  { code: '+44', label: 'UK (+44)' },
-  { code: '+971', label: 'UAE (+971)' },
-  { code: '+966', label: 'Saudi Arabia (+966)' },
-  { code: '+91', label: 'India (+91)' },
-];
 
 function computeStrength(pw = '') {
   let score = 0;
@@ -34,8 +25,6 @@ export default function RegisterPage() {
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [authMethod, setAuthMethod] = useState('email');
-  const [countryCode, setCountryCode] = useState('+92');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -43,8 +32,6 @@ export default function RegisterPage() {
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
 
-  const [captcha, setCaptcha] = useState(null);
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -55,20 +42,6 @@ export default function RegisterPage() {
   const [cooldown, setCooldown] = useState(0);
 
   const strength = useMemo(() => computeStrength(password), [password]);
-
-  const loadCaptcha = async () => {
-    try {
-      const res = await apiClient.get('/auth/captcha');
-      setCaptcha(res.data.data);
-      setCaptchaAnswer('');
-    } catch {
-      toast.error('Failed to load CAPTCHA');
-    }
-  };
-
-  useEffect(() => {
-    loadCaptcha();
-  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -95,13 +68,10 @@ export default function RegisterPage() {
         firstName: firstName.trim(),
         middleName: middleName.trim(),
         lastName: lastName.trim(),
-        authMethod,
+        authMethod: 'email',
         identifier: identifier.trim(),
-        countryCode,
         password,
         confirmPassword,
-        captchaId: captcha?.challengeId || '',
-        captchaAnswer: captchaAnswer.trim(),
         acceptTerms,
       });
 
@@ -113,7 +83,6 @@ export default function RegisterPage() {
       toast.success('Verification code issued!');
     } catch (err) {
       setError(extractErrorMessage(err, 'Registration failed.'));
-      loadCaptcha();
     } finally {
       setSubmitting(false);
     }
@@ -126,8 +95,7 @@ export default function RegisterPage() {
     try {
       await apiClient.post('/auth/verify-otp', {
         identifier: registeredIdentifier,
-        authMethod,
-        countryCode,
+        authMethod: 'email',
         otp: otp.trim(),
       });
       toast.success('Registration successful! Please sign in.');
@@ -145,8 +113,7 @@ export default function RegisterPage() {
     try {
       const res = await apiClient.post('/auth/resend-otp', {
         identifier: registeredIdentifier,
-        authMethod,
-        countryCode,
+        authMethod: 'email',
         purpose: 'registration',
       });
       setDevOtpPreview(res.data.data?.devOtpPreview || '');
@@ -175,7 +142,7 @@ export default function RegisterPage() {
             </div>
           )}
 
-          <form method="post" onSubmit={handleRegister} className="space-y-4">
+          <form method="post" autoComplete="on" onSubmit={handleRegister} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label htmlFor="reg-first" className="block text-xs font-medium mb-1">
@@ -185,6 +152,7 @@ export default function RegisterPage() {
                   id="reg-first"
                   name="given-name"
                   type="text"
+                  autoComplete="given-name"
                   required
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
@@ -200,6 +168,7 @@ export default function RegisterPage() {
                   id="reg-middle"
                   name="additional-name"
                   type="text"
+                  autoComplete="additional-name"
                   value={middleName}
                   onChange={(e) => setMiddleName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border text-sm"
@@ -214,6 +183,7 @@ export default function RegisterPage() {
                   id="reg-last"
                   name="family-name"
                   type="text"
+                  autoComplete="family-name"
                   required
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
@@ -223,62 +193,23 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Selector: Email or Phone */}
-            <div>
-              <span className="block text-xs font-medium mb-1.5">Registration Method</span>
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl border" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-                {['email', 'phone'].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => {
-                      setAuthMethod(m);
-                      setIdentifier('');
-                    }}
-                    className={`py-1.5 rounded-lg text-xs font-semibold capitalize transition cursor-pointer ${
-                      authMethod === m ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {m === 'email' ? 'Email Address' : 'Phone Number'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Single Dynamic Identifier Input with autoComplete="username" */}
+            {/* Email Address Input with autoComplete="username" */}
             <div>
               <label htmlFor="reg-identifier" className="block text-xs font-medium mb-1">
-                {authMethod === 'email' ? 'Email Address *' : 'Phone Number *'}
+                Email Address *
               </label>
-              <div className="flex gap-2">
-                {authMethod === 'phone' && (
-                  <select
-                    aria-label="Country code"
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    className="px-2.5 py-2 rounded-xl border text-sm shrink-0"
-                    style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-                  >
-                    {COUNTRY_CODES.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <input
-                  id="reg-identifier"
-                  name="username"
-                  type={authMethod === 'email' ? 'email' : 'tel'}
-                  autoComplete="username"
-                  required
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder={authMethod === 'email' ? 'you@example.com' : '3001234567'}
-                  className="w-full px-3.5 py-2 rounded-xl border text-sm"
-                  style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-                />
-              </div>
+              <input
+                id="reg-identifier"
+                name="username"
+                type="email"
+                autoComplete="username"
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full px-3.5 py-2 rounded-xl border text-sm"
+                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+              />
             </div>
 
             {/* Password & Confirm Password */}
@@ -301,9 +232,9 @@ export default function RegisterPage() {
                   />
                   <button
                     type="button"
-                    aria-label="Toggle password visibility"
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPw((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
                   >
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -327,9 +258,9 @@ export default function RegisterPage() {
                   />
                   <button
                     type="button"
-                    aria-label="Toggle confirm password visibility"
+                    aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
                     onClick={() => setShowConfirmPw((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
                   >
                     {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -350,35 +281,6 @@ export default function RegisterPage() {
                 Use 8+ chars with uppercase, lowercase, number, and symbol.
               </p>
             </div>
-
-            {/* CAPTCHA */}
-            {captcha && (
-              <div className="p-3.5 rounded-xl border space-y-2.5" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">Security CAPTCHA Challenge</span>
-                  <button
-                    type="button"
-                    onClick={loadCaptcha}
-                    className="text-xs text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Refresh
-                  </button>
-                </div>
-                <img src={captcha.svgDataUri} alt="CAPTCHA verification code" className="rounded-lg border border-slate-700" />
-                <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                  {captcha.accessiblePrompt}
-                </p>
-                <input
-                  type="text"
-                  required
-                  value={captchaAnswer}
-                  onChange={(e) => setCaptchaAnswer(e.target.value)}
-                  placeholder="Type image characters (case-sensitive) or math answer"
-                  className="w-full px-3 py-2 rounded-lg border text-sm"
-                  style={{ backgroundColor: 'var(--bg-midnight)', borderColor: 'var(--border-subtle)' }}
-                />
-              </div>
-            )}
 
             <label className="flex items-start gap-2 text-xs cursor-pointer">
               <input
@@ -429,7 +331,7 @@ export default function RegisterPage() {
               <div className="font-bold text-amber-300">Development-Only OTP Preview</div>
               <div style={{ color: 'var(--text-secondary)' }}>
                 SMTP/SMS credentials are not configured in this environment. Use code:{' '}
-                <span className="font-mono font-bold text-emerald-400 text-sm">{devOtpPreview}</span>
+                <span data-testid="dev-otp-code" className="font-mono font-bold text-emerald-400 text-sm">{devOtpPreview}</span>
               </div>
             </div>
           )}

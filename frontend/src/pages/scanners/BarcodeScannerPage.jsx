@@ -18,6 +18,7 @@ import ScanResultPanel from '../../components/common/ScanResultPanel';
 import ProofPhotoUpload from '../../components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerModal';
 import { decodeBarcodeOrQrFromImage } from '../../utils/codeDecoder';
+import { extractTextWithOcr } from '../../utils/ocrProcessor';
 
 const FORMAT_HINTS = [
   { value: '', label: 'Auto-Detect Format' },
@@ -26,10 +27,15 @@ const FORMAT_HINTS = [
   { value: 'EAN_13', label: 'EAN-13 (13 digits)' },
   { value: 'EAN_8', label: 'EAN-8 (8 digits)' },
   { value: 'GTIN_14', label: 'GTIN-14 (14 digits)' },
+  { value: 'ISBN_10', label: 'ISBN-10 (Book)' },
   { value: 'CODE_128', label: 'Code 128 (Alphanumeric)' },
+  { value: 'CODE_93', label: 'Code 93' },
   { value: 'CODE_39', label: 'Code 39' },
   { value: 'ITF', label: 'ITF (Interleaved 2 of 5)' },
   { value: 'DATA_MATRIX', label: 'Data Matrix' },
+  { value: 'PDF_417', label: 'PDF417' },
+  { value: 'CODABAR', label: 'Codabar' },
+  { value: 'AZTEC', label: 'Aztec' },
 ];
 
 export default function BarcodeScannerPage() {
@@ -40,6 +46,9 @@ export default function BarcodeScannerPage() {
   const [formatHint, setFormatHint] = useState('');
   const [claimedBrand, setClaimedBrand] = useState('');
   const [claimedModel, setClaimedModel] = useState('');
+  const [preferredCategory, setPreferredCategory] = useState('');
+  const [ocrText, setOcrText] = useState('');
+  const [allowSensitiveAi, setAllowSensitiveAi] = useState(false);
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [scannerOpen, setScannerOpen] = useState(false);
 
@@ -52,19 +61,23 @@ export default function BarcodeScannerPage() {
   }, [dispatch]);
 
   const runFullBarcodePipeline = useCallback(
-    async (rawCode, rawFormat = '', { forceRescan = false, filesOverride = null } = {}) => {
+    async (rawCode, rawFormat = '', { forceRescan = false, filesOverride = null, preferredCategoryOverride = null, ocrOverride = null, capturedFrame = null } = {}) => {
       const cleaned = String(rawCode || '').trim();
       if (!cleaned) {
         toast.error('Upload/scan a barcode or enter a barcode identifier first.');
         return;
       }
 
+      const effCategory = preferredCategoryOverride !== null ? preferredCategoryOverride : preferredCategory;
+      let effOcr = ocrOverride !== null ? ocrOverride : ocrText;
       const upperFmt = String(rawFormat || formatHint || '').toUpperCase();
-      if (['UPC_A', 'UPC_E', 'EAN_13', 'EAN_8', 'GTIN_14', 'CODE_128', 'CODE_39', 'ITF', 'DATA_MATRIX'].includes(upperFmt)) {
+      if (
+        ['UPC_A', 'UPC_E', 'EAN_13', 'EAN_8', 'GTIN_14', 'ISBN_10', 'CODE_128', 'CODE_93', 'CODE_39', 'ITF', 'DATA_MATRIX', 'PDF_417', 'CODABAR', 'AZTEC'].includes(upperFmt)
+      ) {
         setFormatHint(upperFmt);
       }
 
-      setPipelineStage('Searching Product Databases...');
+      setPipelineStage('Searching Worldwide Registries & Classifying...');
       let retrievedBrand = claimedBrand.trim();
       let retrievedModel = claimedModel.trim();
       let retrievedDetails = null;
@@ -75,6 +88,8 @@ export default function BarcodeScannerPage() {
           formatHint: upperFmt,
           claimedBrand: retrievedBrand,
           claimedModel: retrievedModel,
+          ocrText: effOcr,
+          preferredCategory: effCategory,
           kind: 'barcode',
         })
       );
@@ -93,7 +108,19 @@ export default function BarcodeScannerPage() {
         }
       }
 
-      setPipelineStage('Analyzing Available Evidence & Generating Product Report...');
+      // Automatic local client-side OCR on live camera frame when code is not found or is short/ambiguous (e.g., EAN-8 bill or Code 128 label)
+      const isAmbiguousFormat = /EAN_8|CODE_128|CODE_93|CODE_39|ITF|PDF_417|DATA_MATRIX/.test(upperFmt) || cleaned.length <= 8;
+      if (capturedFrame && !effOcr.trim() && (!retrievedDetails?.found || isAmbiguousFormat)) {
+        setPipelineStage('Running local OCR on live camera frame to extract context/bill/label text...');
+        const ocrRes = await extractTextWithOcr(capturedFrame, { lang: 'eng' });
+        if (ocrRes.ok && ocrRes.text) {
+          effOcr = ocrRes.text;
+          setOcrText(ocrRes.text);
+          toast.success('Local OCR extracted printed label/bill context from camera frame.');
+        }
+      }
+
+      setPipelineStage('Analyzing Available Evidence & Generating Report...');
       const activeFiles = filesOverride || evidenceFiles;
       let scanAction;
       if (activeFiles.length > 0) {
@@ -102,6 +129,9 @@ export default function BarcodeScannerPage() {
         if (upperFmt) fd.append('formatHint', upperFmt);
         if (retrievedBrand) fd.append('claimedBrand', retrievedBrand);
         if (retrievedModel) fd.append('claimedModel', retrievedModel);
+        if (effCategory) fd.append('preferredCategory', effCategory);
+        if (effOcr.trim()) fd.append('ocrText', effOcr.trim());
+        fd.append('externalAiConsent', String(allowSensitiveAi));
         if (continuousMode && !forceRescan) fd.append('skipDuplicateWithinSeconds', '20');
         if (forceRescan) fd.append('forceRescan', 'true');
         fd.append('evidenceCategories', JSON.stringify(activeFiles.map((x) => x.category)));
@@ -116,6 +146,9 @@ export default function BarcodeScannerPage() {
               formatHint: upperFmt || undefined,
               claimedBrand: retrievedBrand || undefined,
               claimedModel: retrievedModel || undefined,
+              preferredCategory: effCategory || undefined,
+              ocrText: effOcr.trim() || undefined,
+              externalAiConsent: allowSensitiveAi ? true : undefined,
               skipDuplicateWithinSeconds: continuousMode && !forceRescan ? 20 : 0,
               forceRescan,
             },
@@ -141,11 +174,15 @@ export default function BarcodeScannerPage() {
           };
           return [entry, ...prev.slice(0, 14)];
         });
-      } else {
-        setPipelineStage('Analysis failed');
+        return {
+          ok: true,
+          status: scanAction.payload?.deduplicated ? '200 OK (Deduplicated)' : '200 OK (Barcode analyzed)',
+        };
       }
+      setPipelineStage('Analysis failed');
+      return { ok: false, status: scanAction.payload || 'Barcode scan error' };
     },
-    [claimedBrand, claimedModel, continuousMode, dispatch, evidenceFiles, formatHint]
+    [allowSensitiveAi, claimedBrand, claimedModel, continuousMode, dispatch, evidenceFiles, formatHint, ocrText, preferredCategory]
   );
 
   const handleEvidenceChange = async (nextFiles) => {
@@ -243,12 +280,16 @@ export default function BarcodeScannerPage() {
         )}
 
         <ProofPhotoUpload
-          title="Upload Barcode Image, Packaging Photo, or Paste Screenshot (Ctrl+V)"
-          subtitle="Automatically decodes EAN/UPC/Code128/ITF/Data Matrix from uploaded or captured photos and retrieves product information."
+          title="Upload Barcode Image, Packaging Photo, Utility Bill, or Paste Screenshot (Ctrl+V)"
+          subtitle="Automatically decodes EAN/UPC/ISBN/Code128/ITF/Data Matrix/PDF417 & extracts packaging/bill OCR text."
           files={evidenceFiles}
           onChange={handleEvidenceChange}
-          allowedCategories={['Barcode', 'Packaging photo', 'Product photo', 'Price tag']}
-          enableOcr={false}
+          allowedCategories={['Barcode', 'Packaging photo', 'Product photo', 'Price tag', 'Supporting document']}
+          enableOcr
+          ocrText={ocrText}
+          onOcrTextChange={setOcrText}
+          autoOcrOnCapture
+          autoOcrOnUpload
           enableCodeDecode
           autoDecodeOnUpload
           onCodeDecoded={(res) => {
@@ -312,6 +353,15 @@ export default function BarcodeScannerPage() {
             </div>
           </div>
 
+          <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+            <input
+              type="checkbox"
+              checked={allowSensitiveAi}
+              onChange={(e) => setAllowSensitiveAi(e.target.checked)}
+            />
+            <span>Allow sharing sensitive document/bill context with Gemini AI (unchecked keeps bills local-only)</span>
+          </label>
+
           <button
             type="submit"
             disabled={loading}
@@ -320,6 +370,40 @@ export default function BarcodeScannerPage() {
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
             Validate Barcode &amp; Lookup Product
           </button>
+
+          {(activeResult?.classification?.uncertain || ocrText.trim()) && (
+            <div className="p-3 rounded-xl border text-xs flex flex-wrap items-center gap-2" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+              <span className="font-semibold text-cyan-400">Confirm Content Category (Optional):</span>
+              {[
+                { key: 'retail_product', label: 'Retail Product' },
+                { key: 'food_beverage', label: 'Food & Beverages' },
+                { key: 'utility_bill_pk', label: 'Utility Bill (Electricity / Gas / Water)' },
+                { key: 'book_isbn', label: 'Book / ISBN' },
+                { key: 'medicine_healthcare', label: 'Medicine / Healthcare' },
+                { key: 'cosmetics_care', label: 'Cosmetics / Care' },
+                { key: 'electronics_device', label: 'Electronics / Device' },
+                { key: 'shipping_logistics', label: 'Shipping / Tracking' },
+                { key: 'serial_internal', label: 'Serial / Internal Reference' },
+              ].map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setPreferredCategory(cat.key);
+                    if (barcode.trim()) {
+                      runFullBarcodePipeline(barcode, formatHint, { preferredCategoryOverride: cat.key });
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                    preferredCategory === cat.key ? 'bg-blue-600 text-white border-blue-500' : 'hover:bg-slate-800/40'
+                  }`}
+                  style={{ borderColor: preferredCategory === cat.key ? undefined : 'var(--border-subtle)' }}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          )}
         </form>
 
         {error && <div className="p-3 rounded-xl bg-red-500/10 text-red-300 text-xs">{error}</div>}
@@ -401,7 +485,7 @@ export default function BarcodeScannerPage() {
         }}
         onDetected={(res) => {
           setBarcode(res.text);
-          runFullBarcodePipeline(res.text, res.format);
+          return runFullBarcodePipeline(res.text, res.format, { capturedFrame: res.capturedFile || null });
         }}
       />
     </div>

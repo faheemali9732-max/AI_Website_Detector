@@ -292,9 +292,18 @@ export default function PriceIntelligencePage() {
             onOcrTextChange={setOcrText}
             onEntitiesExtracted={handleOcrEntities}
             autoOcrOnCapture
+            autoOcrOnUpload
             enableCodeDecode
             autoDecodeOnUpload
-            onCodeDecoded={(res) => handleBarcodeLookup(res.text, res.format)}
+            onCodeDecoded={async (res) => {
+              await handleBarcodeLookup(res.text, res.format);
+              dispatch(
+                executeScan({
+                  endpoint: '/scans/price',
+                  payload: { ...form, barcode: res.text, ocrText: ocrText.trim() || undefined },
+                })
+              );
+            }}
           />
 
           {priceLookupNote && (
@@ -380,7 +389,24 @@ export default function PriceIntelligencePage() {
             { id: `${Date.now()}-cap`, file, previewUrl: URL.createObjectURL(file), category: 'Price tag', sizeLabel: `${(file.size / 1024).toFixed(1)} KB` },
           ]);
         }}
-        onDetected={(res) => handleBarcodeLookup(res.text, res.format)}
+        onDetected={async (res) => {
+          await handleBarcodeLookup(res.text, res.format);
+          const act = await dispatch(
+            executeScan({
+              endpoint: '/scans/price',
+              payload: {
+                ...form,
+                barcode: res.text,
+                ocrText: ocrText.trim() || undefined,
+                listedPrice: form.listedPrice ? Number(form.listedPrice) : null,
+                originalClaimedPrice: form.originalClaimedPrice ? Number(form.originalClaimedPrice) : null,
+                referencePrice: form.referencePrice ? Number(form.referencePrice) : null,
+                shippingCost: form.shippingCost ? Number(form.shippingCost) : 0,
+              },
+            })
+          );
+          return { ok: executeScan.fulfilled.match(act), status: executeScan.fulfilled.match(act) ? '200 OK (Price analyzed)' : (act.payload || 'Price scan error') };
+        }}
       />
     </div>
   );

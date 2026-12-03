@@ -7,7 +7,7 @@ export const executeScan = createAsyncThunk(
     try {
       const res = await apiClient.post(endpoint, payload, {
         headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : undefined,
-        timeout: 30000,
+        timeout: 45000,
       });
       return res.data.data;
     } catch (err) {
@@ -18,11 +18,11 @@ export const executeScan = createAsyncThunk(
 
 export const lookupProductByCode = createAsyncThunk(
   'scanner/lookupProductByCode',
-  async ({ code, formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto' }, { rejectWithValue }) => {
+  async ({ code = '', formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto', ocrText = '', preferredCategory = '' }, { rejectWithValue }) => {
     try {
       const res = await apiClient.post(
         '/scans/lookup-product',
-        { code, formatHint, claimedBrand, claimedModel, kind },
+        { code, formatHint, claimedBrand, claimedModel, kind, ocrText, preferredCategory },
         { timeout: 15000 }
       );
       return res.data.data;

@@ -34,18 +34,30 @@ export default function SharedReportPage() {
           <div className="surface-card p-6 space-y-5">
             <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
-                <div className="text-xs uppercase text-cyan-400 font-semibold">Shared Security Report ({data.scan.scanType})</div>
+                <div className="text-xs uppercase text-cyan-400 font-semibold">
+                  Shared Security Report ({data.scan.scanType})
+                  {data.result?.classification?.label ? ` • ${data.result.classification.label}` : ''}
+                </div>
                 <h1 className="text-xl font-bold mt-1 break-all">{data.scan.target}</h1>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {data.result?.authenticityAssessment?.classification && (
+                {(data.result?.authenticityAssessment?.verificationStatus || data.result?.authenticityAssessment?.classification) && (
                   <span className="px-2.5 py-1 rounded-full text-xs font-bold border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
-                    {data.result.authenticityAssessment.classification}
+                    {data.result.authenticityAssessment.verificationStatus || data.result.authenticityAssessment.classification}
                   </span>
                 )}
                 <RiskBadge category={data.scan.riskCategory} score={data.scan.riskScore} />
               </div>
             </div>
+            {data.result?.utilityBillDetails && (
+              <div className="p-3 rounded-xl border text-xs space-y-1" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+                <div className="font-bold text-cyan-400">Utility Bill Verification (Sensitive IDs Redacted)</div>
+                <div><strong>Provider:</strong> {data.result.utilityBillDetails.providerName}</div>
+                <div><strong>Reference No:</strong> {data.result.utilityBillDetails.referenceNumber}</div>
+                <div><strong>Consumer ID:</strong> {data.result.utilityBillDetails.consumerNumber}</div>
+                <div><strong>Billing Month:</strong> {data.result.utilityBillDetails.billingMonth}</div>
+              </div>
+            )}
             <div className="space-y-2">
               <h2 className="text-sm font-semibold">Risk Factors</h2>
               {(data.result?.riskFactors || []).length === 0 ? (

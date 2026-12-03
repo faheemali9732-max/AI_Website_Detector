@@ -426,6 +426,7 @@ export default function ConfigScannerPage({ scannerKey }) {
               ocrText={ocrText}
               onOcrTextChange={setOcrText}
               autoOcrOnCapture
+              autoOcrOnUpload
               onEntitiesExtracted={(entities) => {
                 if (!entities) return;
                 setValues((p) => ({
@@ -440,12 +441,14 @@ export default function ConfigScannerPage({ scannerKey }) {
               enableCodeDecode={Boolean(cfg.supportsCodeScanner)}
               autoDecodeOnUpload={Boolean(cfg.supportsCodeScanner)}
               onCodeDecoded={async (res) => {
-                if (/^\d{8,14}$/.test(res.text) && 'barcode' in values) {
-                  setValues((p) => ({ ...p, barcode: res.text }));
-                } else if (cfg.codeTargetField) {
-                  setValues((p) => ({ ...p, [cfg.codeTargetField]: res.text }));
-                }
-                const act = await dispatch(lookupProductByCode({ code: res.text }));
+                const isBc = /^\d{8,14}$/.test(res.text) && 'barcode' in values;
+                const nextValues = isBc
+                  ? { ...values, barcode: res.text }
+                  : cfg.codeTargetField
+                    ? { ...values, [cfg.codeTargetField]: res.text }
+                    : values;
+                setValues(nextValues);
+                const act = await dispatch(lookupProductByCode({ code: res.text, ocrText }));
                 if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
                   const pd = act.payload.productDetails;
                   setValues((p) => ({
@@ -455,6 +458,7 @@ export default function ConfigScannerPage({ scannerKey }) {
                     ...('modelNumber' in p && !p.modelNumber && pd.modelNumber !== 'Not available from source' ? { modelNumber: pd.modelNumber } : {}),
                   }));
                 }
+                dispatch(executeScan({ endpoint: cfg.endpoint, payload: { ...nextValues, ...(ocrText.trim() ? { ocrText: ocrText.trim() } : {}) } }));
               }}
             />
           )}
@@ -506,12 +510,14 @@ export default function ConfigScannerPage({ scannerKey }) {
             ]);
           }}
           onDetected={async (res) => {
-            if (/^\d{8,14}$/.test(res.text) && 'barcode' in values) {
-              setValues((p) => ({ ...p, barcode: res.text }));
-            } else if (cfg.codeTargetField) {
-              setValues((p) => ({ ...p, [cfg.codeTargetField]: res.text }));
-            }
-            const act = await dispatch(lookupProductByCode({ code: res.text }));
+            const isBc = /^\d{8,14}$/.test(res.text) && 'barcode' in values;
+            const nextValues = isBc
+              ? { ...values, barcode: res.text }
+              : cfg.codeTargetField
+                ? { ...values, [cfg.codeTargetField]: res.text }
+                : values;
+            setValues(nextValues);
+            const act = await dispatch(lookupProductByCode({ code: res.text, ocrText }));
             if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
               const pd = act.payload.productDetails;
               setValues((p) => ({
@@ -521,6 +527,13 @@ export default function ConfigScannerPage({ scannerKey }) {
                 ...('modelNumber' in p && !p.modelNumber && pd.modelNumber !== 'Not available from source' ? { modelNumber: pd.modelNumber } : {}),
               }));
             }
+            const scanAct = await dispatch(
+              executeScan({ endpoint: cfg.endpoint, payload: { ...nextValues, ...(ocrText.trim() ? { ocrText: ocrText.trim() } : {}) } })
+            );
+            return {
+              ok: executeScan.fulfilled.match(scanAct),
+              status: executeScan.fulfilled.match(scanAct) ? '200 OK (Scan completed)' : (scanAct.payload || 'Scan error'),
+            };
           }}
         />
       )}

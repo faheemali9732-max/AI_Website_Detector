@@ -45,7 +45,6 @@ const authSlice = createSlice({
     initialized: false,
     loading: false,
     error: null,
-    requiresCaptcha: false,
   },
   reducers: {
     clearAuthError(state) {
@@ -82,15 +81,11 @@ const authSlice = createSlice({
         state.initialized = true;
         state.user = action.payload.user;
         state.isAuthenticated = true;
-        state.requiresCaptcha = false;
         state.error = null;
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload?.message || 'Login failed';
-        if (action.payload?.details?.requiresCaptcha || action.payload?.code === 'CAPTCHA_REQUIRED') {
-          state.requiresCaptcha = true;
-        }
       })
       .addCase(logoutUser.fulfilled, (state) => {
         state.user = null;

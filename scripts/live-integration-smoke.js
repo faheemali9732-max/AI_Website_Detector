@@ -50,10 +50,6 @@ function waitForUrl(url, timeoutMs = 30000) {
     const health = await (await fetch('http://127.0.0.1:5000/api/v1/health')).json();
     console.log('Backend /health:', JSON.stringify(health.data));
 
-    const cap = await (await fetch('http://127.0.0.1:5000/api/v1/auth/captcha')).json();
-    const match = cap.data.accessiblePrompt.match(/What is (\d+) \+ (\d+)\?/);
-    const ans = String(Number(match[1]) + Number(match[2]));
-
     const email = `smoke_${Date.now()}@example.com`;
     const regRes = await (
       await fetch('http://127.0.0.1:5000/api/v1/auth/register', {
@@ -66,8 +62,6 @@ function waitForUrl(url, timeoutMs = 30000) {
           identifier: email,
           password: 'StrongPass@2026!',
           confirmPassword: 'StrongPass@2026!',
-          captchaId: cap.data.challengeId,
-          captchaAnswer: ans,
           acceptTerms: true,
         }),
       })

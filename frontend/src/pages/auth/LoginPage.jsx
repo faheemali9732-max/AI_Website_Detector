@@ -2,23 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
-import { Eye, EyeOff, RefreshCw, LogIn, AlertCircle, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, LogIn, AlertCircle } from 'lucide-react';
 import AuthLayout from '../../layouts/AuthLayout';
 import { loginUser, clearAuthError } from '../../redux/slices/authSlice';
-import apiClient from '../../services/apiClient';
 
 export default function LoginPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
-  const { loading, error, requiresCaptcha, isAuthenticated } = useSelector((s) => s.auth);
+  const { loading, error, isAuthenticated } = useSelector((s) => s.auth);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [captcha, setCaptcha] = useState(null);
-  const [captchaAnswer, setCaptchaAnswer] = useState('');
 
   const from = location.state?.from?.pathname || '/dashboard';
 
@@ -30,43 +27,28 @@ export default function LoginPage() {
     dispatch(clearAuthError());
   }, [dispatch]);
 
-  const loadCaptcha = async () => {
-    try {
-      const res = await apiClient.get('/auth/captcha');
-      setCaptcha(res.data.data);
-      setCaptchaAnswer('');
-    } catch {
-      toast.error('Unable to load security CAPTCHA');
-    }
-  };
-
-  useEffect(() => {
-    if (requiresCaptcha && !captcha) {
-      loadCaptcha();
-    }
-  }, [requiresCaptcha, captcha]);
-
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!identifier.trim() || !password) {
-      toast.error('Please enter your email or phone number and password.');
+    const formData = new FormData(e.currentTarget);
+    const effectiveIdentifier = String(identifier || formData.get('username') || '').trim();
+    const effectivePassword = password || String(formData.get('password') || '');
+
+    if (!effectiveIdentifier || !effectivePassword) {
+      toast.error('Please enter your email address and password.');
       return;
     }
 
     const resultAction = await dispatch(
       loginUser({
-        identifier: identifier.trim(),
-        password,
+        identifier: effectiveIdentifier,
+        password: effectivePassword,
         rememberMe,
-        ...(requiresCaptcha && captcha ? { captchaId: captcha.challengeId, captchaAnswer } : {}),
       })
     );
 
     if (loginUser.fulfilled.match(resultAction)) {
       toast.success('Welcome back to AI Website Detector!');
       navigate(from, { replace: true });
-    } else if (requiresCaptcha) {
-      loadCaptcha();
     }
   };
 
@@ -87,20 +69,20 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form method="post" onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" autoComplete="on" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="login-username" className="block text-sm font-medium mb-1.5">
-              Email or Phone Number
+              Email Address
             </label>
             <input
               id="login-username"
               name="username"
-              type="text"
+              type="email"
               autoComplete="username"
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="you@example.com or +923001234567"
+              placeholder="you@example.com"
               className="w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
             />
@@ -138,37 +120,6 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
-
-          {requiresCaptcha && captcha && (
-            <div className="p-3.5 rounded-xl border space-y-2.5 bg-amber-500/5 border-amber-500/30">
-              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
-                <ShieldAlert className="w-4 h-4" /> Security verification required after failed attempts
-              </div>
-              <div className="flex items-center gap-3">
-                <img src={captcha.svgDataUri} alt="Security CAPTCHA" className="rounded-lg border border-slate-700" />
-                <button
-                  type="button"
-                  onClick={loadCaptcha}
-                  className="p-2 rounded-lg border hover:bg-slate-800/50 cursor-pointer"
-                  aria-label="Refresh CAPTCHA"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
-              </div>
-              <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                {captcha.accessiblePrompt}
-              </p>
-              <input
-                type="text"
-                required
-                value={captchaAnswer}
-                onChange={(e) => setCaptchaAnswer(e.target.value)}
-                placeholder="Enter CAPTCHA code or accessible math answer"
-                className="w-full px-3 py-2 rounded-lg border text-sm"
-                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-              />
-            </div>
-          )}
 
           <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
             <input

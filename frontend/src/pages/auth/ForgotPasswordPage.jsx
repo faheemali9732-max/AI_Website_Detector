@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { KeyRound, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { KeyRound, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import AuthLayout from '../../layouts/AuthLayout';
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
 
@@ -13,6 +13,8 @@ export default function ForgotPasswordPage() {
   const [resetToken, setResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [devOtpPreview, setDevOtpPreview] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -100,16 +102,16 @@ export default function ForgotPasswordPage() {
           <form onSubmit={handleRequestRecovery} className="space-y-4">
             <div>
               <label htmlFor="rec-id" className="block text-xs font-medium mb-1">
-                Registered Email or Phone Number
+                Registered Email Address
               </label>
               <input
                 id="rec-id"
-                type="text"
+                type="email"
                 autoComplete="username"
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="you@example.com or +923001234567"
+                placeholder="you@example.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
                 style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
               />
@@ -157,36 +159,68 @@ export default function ForgotPasswordPage() {
         )}
 
         {step === 3 && (
-          <form onSubmit={handleResetPassword} className="space-y-4">
+          <form method="post" autoComplete="on" onSubmit={handleResetPassword} className="space-y-4">
+            <input
+              type="email"
+              name="username"
+              autoComplete="username"
+              value={identifier}
+              readOnly
+              tabIndex={-1}
+              aria-hidden="true"
+              className="sr-only"
+            />
             <div>
               <label htmlFor="rec-new-pw" className="block text-xs font-medium mb-1">
                 New Password
               </label>
-              <input
-                id="rec-new-pw"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-              />
+              <div className="relative">
+                <input
+                  id="rec-new-pw"
+                  name="password"
+                  type={showNewPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border text-sm"
+                  style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+                />
+                <button
+                  type="button"
+                  aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                  onClick={() => setShowNewPw((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <div>
               <label htmlFor="rec-conf-pw" className="block text-xs font-medium mb-1">
                 Confirm New Password
               </label>
-              <input
-                id="rec-conf-pw"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-              />
+              <div className="relative">
+                <input
+                  id="rec-conf-pw"
+                  name="confirmPassword"
+                  type={showConfirmPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border text-sm"
+                  style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+                />
+                <button
+                  type="button"
+                  aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                  onClick={() => setShowConfirmPw((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                >
+                  {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <button
               type="submit"

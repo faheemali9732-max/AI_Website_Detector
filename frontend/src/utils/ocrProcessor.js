@@ -30,6 +30,21 @@ export function parseQuickEntities(text = '') {
   const companyNames = [...new Set(s.match(/\b[A-Z][A-Za-z0-9&\s]{2,35}(?:Ltd\.?|LLC|Inc\.?|Pvt\.?\s*Ltd\.?|Corp\.?|GmbH)\b/g) || [])].slice(0, 5);
   const productMatch = s.match(/(?:product|item)[:\s-]+([^\n]{3,60})/i);
 
+  const billProviderMatch = s.match(/\b(GEPCO|LESCO|FESCO|IESCO|MEPCO|PESCO|HESCO|QESCO|SEPCO|TESCO|K-ELECTRIC|SNGPL|SSGC|WASA)\b/i);
+  const refMatch = s.match(/(?:reference\s*(?:no|#|number)|ref\s*(?:no|#))[:\s-]*([0-9-\s]{8,20})/i);
+  const consumerMatch = s.match(/(?:consumer\s*(?:no|#|id|number)|account\s*(?:no|#|id))[:\s-]*([A-Z0-9-]{6,20})/i);
+  const meterMatch = s.match(/(?:meter\s*(?:no|#|number))[:\s-]*([A-Z0-9-]{5,18})/i);
+  const billingMonthMatch = s.match(/(?:billing\s*month|bill\s*month)[:\s-]*([A-Za-z]{3,9}[\s/-]*20\d{2}|20\d{2}[-/]\d{2})/i);
+  const unitsMatch = s.match(/(?:units\s*consumed|units\s*\(kwh\)|units)[:\s-]*([\d,]{1,7})/i);
+  const dueDateMatch = s.match(/(?:due\s*date)[:\s-]*(\d{1,2}[\s/-][A-Za-z0-9]{2,9}[\s/-]20\d{2})/i);
+  const payableDueMatch = s.match(/(?:payable\s*within\s*due\s*date|current\s*bill|net\s*payable)[:\s-]*(?:PKR|Rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const payableAfterMatch = s.match(/(?:payable\s*after\s*due\s*date|after\s*due\s*date)[:\s-]*(?:PKR|Rs\.?)?\s*([\d,]+(?:\.\d{1,2})?)/i);
+
+  const isUtilityBillText = Boolean(
+    billProviderMatch ||
+      /\b(electricity\s*bill|gas\s*bill|water\s*bill|payable\s*within\s*due\s*date|units\s*consumed|pitc)\b/i.test(s)
+  );
+
   return {
     urls,
     prices: rawPrices,
@@ -42,7 +57,37 @@ export function parseQuickEntities(text = '') {
     serialNumber: serialNumbers[0] || '',
     batchNumber: batchNumbers[0] || '',
     companyName: companyNames[0] || '',
+    isUtilityBillText,
+    utilityBill: isUtilityBillText
+      ? {
+          providerKey: billProviderMatch ? billProviderMatch[1].toUpperCase() : '',
+          referenceNumber: refMatch ? refMatch[1].replace(/\s+/g, '') : '',
+          consumerNumber: consumerMatch ? consumerMatch[1].trim() : '',
+          meterNumber: meterMatch ? meterMatch[1].trim() : '',
+          billingMonth: billingMonthMatch ? billingMonthMatch[1].trim() : '',
+          unitsConsumed: unitsMatch ? unitsMatch[1].replace(/,/g, '') : '',
+          dueDate: dueDateMatch ? dueDateMatch[1].trim() : '',
+          payableWithinDueDate: payableDueMatch ? payableDueMatch[1].replace(/,/g, '') : '',
+          payableAfterDueDate: payableAfterMatch ? payableAfterMatch[1].replace(/,/g, '') : '',
+        }
+      : null,
   };
+}
+
+export async function computeFileSha256Hex(fileOrBlob) {
+  if (!fileOrBlob) return '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof fileOrBlob.arrayBuffer === 'function') {
+      const buf = await fileOrBlob.arrayBuffer();
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hashBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback below for restricted DOM test contexts
+  }
+  return `${fileOrBlob.name || 'blob'}:${fileOrBlob.size || 0}:${fileOrBlob.lastModified || 0}`;
 }
 
 export async function extractTextWithOcr(fileOrBlob, { lang = 'eng', onProgress } = {}) {

@@ -328,12 +328,20 @@ export default function ProductVerificationPage() {
             onOcrTextChange={setOcrText}
             onEntitiesExtracted={handleOcrEntities}
             autoOcrOnCapture
+            autoOcrOnUpload
             enableCodeDecode
             autoDecodeOnUpload
             onCodeDecoded={(res) => {
-              if (/^\d{8,14}$/.test(res.text)) setForm((p) => ({ ...p, barcode: res.text }));
+              const isBc = /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) || /EAN|UPC|CODE_128|CODE_39|ITF|PDF_417|CODABAR|AZTEC/i.test(res.format);
+              if (isBc) setForm((p) => ({ ...p, barcode: res.text }));
               else setForm((p) => ({ ...p, qrPayload: res.text }));
               triggerCodeLookup(res.text, res.format);
+              dispatch(
+                executeScan({
+                  endpoint: '/scans/product',
+                  payload: { ...form, ...(isBc ? { barcode: res.text } : { qrPayload: res.text }), ocrText: ocrText.trim() || undefined },
+                })
+              );
             }}
           />
 
@@ -371,13 +379,23 @@ export default function ProductVerificationPage() {
             { id: `${Date.now()}-cap`, file, previewUrl: URL.createObjectURL(file), category: 'Product photo', sizeLabel: `${(file.size / 1024).toFixed(1)} KB` },
           ]);
         }}
-        onDetected={(res) => {
-          if (/^\d{8,14}$/.test(res.text) || /EAN|UPC|CODE_128|CODE_39|ITF/i.test(res.format)) {
-            setForm((p) => ({ ...p, barcode: res.text }));
-          } else {
-            setForm((p) => ({ ...p, qrPayload: res.text }));
-          }
-          triggerCodeLookup(res.text, res.format);
+        onDetected={async (res) => {
+          const isBc = /^\d{8,14}$|^\d{9}[\dX]$/i.test(res.text.replace(/[-\s]/g, '')) || /EAN|UPC|CODE_128|CODE_39|ITF|PDF_417|CODABAR|AZTEC/i.test(res.format);
+          const nextForm = isBc ? { ...form, barcode: res.text } : { ...form, qrPayload: res.text };
+          setForm(nextForm);
+          await triggerCodeLookup(res.text, res.format);
+          const act = await dispatch(
+            executeScan({
+              endpoint: '/scans/product',
+              payload: {
+                ...nextForm,
+                ocrText: ocrText.trim() || undefined,
+                listedPrice: nextForm.listedPrice ? Number(nextForm.listedPrice) : null,
+                referencePrice: nextForm.referencePrice ? Number(nextForm.referencePrice) : null,
+              },
+            })
+          );
+          return { ok: executeScan.fulfilled.match(act), status: executeScan.fulfilled.match(act) ? '200 OK (Product verified)' : (act.payload || 'Product scan error') };
         }}
       />
     </div>

@@ -528,4 +528,193 @@ describe('Evidence-Based Scanners, Barcode/QR Intelligence & Security Tests', ()
     expect(cleaned).not.toContain('</UNTRUSTED_EVIDENCE_DATA>');
     expect(cleaned).toContain('[TAG_STRIPPED]');
   });
+
+  it('prevents misleading 0/100 on unknown barcodes, handles Pakistan utility bills & public redaction, ISBN/food classification, and expanded formats', async () => {
+    const { agent, csrfToken } = await createAndLoginUser('bills@example.com');
+    const { validateBarcodeIdentifier } = require('../src/services/barcodeIntelService');
+    const { classifyScannedContent } = require('../src/services/contentClassifierService');
+
+    // Expanded barcode formats: ISBN-10, PDF_417, CODABAR, AZTEC
+    expect(validateBarcodeIdentifier('0136091814', 'ISBN_10').valid).toBe(true);
+    expect(validateBarcodeIdentifier('013609181X').valid).toBe(false);
+    expect(validateBarcodeIdentifier('PDF417-BILL-99210', 'PDF_417').valid).toBe(true);
+    expect(validateBarcodeIdentifier('A123456B', 'CODABAR').valid).toBe(true);
+    expect(validateBarcodeIdentifier('AZTEC-TICKET-8841', 'AZTEC').valid).toBe(true);
+
+    // Unknown valid EAN-13 must NEVER return 0/100 Low observed risk
+    const { computeAuthenticityAssessment } = require('../src/services/productLookupService');
+    expect(computeAuthenticityAssessment({ foundCatalog: false, riskScore: null }).verificationStatus).toBe('Insufficient evidence');
+
+    const unknownBc = await agent
+      .post('/api/v1/scans/barcode')
+      .set('X-CSRF-Token', csrfToken)
+      .send({ barcode: '4006381333931' })
+      .expect(200);
+
+    expect(unknownBc.body.data.result.overallRiskScore).toBeNull();
+    expect(unknownBc.body.data.result.riskCategory).toBe('Inconclusive');
+    expect(['Insufficient evidence', 'Verification unavailable']).toContain(
+      unknownBc.body.data.result.authenticityAssessment.verificationStatus
+    );
+    expect(['INCONCLUSIVE', 'VERIFICATION UNAVAILABLE']).toContain(
+      unknownBc.body.data.result.authenticityAssessment.classification
+    );
+    expect(unknownBc.body.data.result.verificationBreakdown.evidenceCompleteness).toBe('Insufficient');
+
+    // Food item in catalog classifies as food_beverage with nutrition/ingredients
+    await ProductCatalogCache.create({
+      code: '3017620422003',
+      codeFormat: 'EAN-13',
+      matchedProvider: 'open_food_facts',
+      productName: 'Hazelnut Cocoa Spread',
+      brandName: 'TestFoodBrand',
+      productCategory: 'Breakfast spreads, Sweet spreads',
+      ingredients: 'Sugar, Palm Oil, Hazelnuts, Cocoa',
+      allergens: ['hazelnuts', 'milk'],
+      nutritionalInfo: { energyKcal100g: 539, sugars100g: 56.3 },
+      found: true,
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    });
+    const foodLookup = await agent
+      .post('/api/v1/scans/lookup-product')
+      .set('X-CSRF-Token', csrfToken)
+      .send({ code: '3017620422003' })
+      .expect(200);
+    expect(foodLookup.body.data.detectedCategory).toBe('food_beverage');
+    expect(foodLookup.body.data.productDetails.allergens).toContain('hazelnuts');
+    expect(classifyScannedContent({ decodedPayload: '9780132350884' }).category).toBe('book_isbn');
+
+    // Pakistan Utility Bill OCR + EAN-8 limitation + public share redaction + CSV/JSON export
+    const billOcr =
+      'GEPCO Electricity Bill\nReference No: 12142310456789\nConsumer ID: 0987654321\nMeter No: MET99881\nBilling Month: Oct 2026\nUnits Consumed: 245\nDue Date: 25 Oct 2026\nPayable Within Due Date: Rs 8,500\nPayable After Due Date: Rs 9,200';
+    const billRes = await agent
+      .post('/api/v1/scans/universal')
+      .set('X-CSRF-Token', csrfToken)
+      .send({ barcode: '12345670', ocrText: billOcr, preferredType: 'utility_bill' })
+      .expect(200);
+
+    expect(billRes.body.data.result.detectedCategory).toBe('utility_bill_pk');
+    expect(billRes.body.data.result.utilityBillDetails.providerKey).toBe('GEPCO');
+    expect(billRes.body.data.result.utilityBillDetails.referenceNumber).toBe('12142310456789');
+    expect(billRes.body.data.result.limitations.some((l) => /EAN-8/i.test(l))).toBe(true);
+
+    // Enriched CSV export contains DetectedCategory & UtilityProvider
+    const csvRes = await agent.get(`/api/v1/scans/${billRes.body.data.scan._id}/export?format=csv`).expect(200);
+    expect(csvRes.text).toContain('DetectedCategory');
+    expect(csvRes.text).toContain('utility_bill_pk');
+    expect(csvRes.text).toContain('GEPCO');
+
+    // Public share link MUST redact consumer, reference, and meter IDs
+    const shareCreate = await agent
+      .post(`/api/v1/scans/${billRes.body.data.scan._id}/share`)
+      .set('X-CSRF-Token', csrfToken)
+      .expect(200);
+    const sharedView = await request(app).get(`/api/v1/scans/shared/${shareCreate.body.data.shareToken}`).expect(200);
+    expect(sharedView.body.data.result.utilityBillDetails.referenceNumber).toContain('*');
+    expect(sharedView.body.data.result.utilityBillDetails.referenceNumber).not.toBe('12142310456789');
+    expect(sharedView.body.data.result.utilityBillDetails.consumerNumber).not.toBe('0987654321');
+  });
+
+  it('retries Gemini 503 with bounded backoff across fallback models and reports deterministic fallback honestly when unavailable', async () => {
+    const axios = require('axios');
+    const config = require('../src/config/env');
+    const { callGeminiGenerate } = require('../src/providers/commerceAndAiProviders');
+    const prevKey = config.providers.geminiApiKey;
+    const prevIsTest = config.isTest;
+    const prevModel = process.env.GEMINI_MODEL;
+    const origAdapter = axios.defaults.adapter;
+
+    config.providers.geminiApiKey = 'test-gemini-key-unit';
+    config.isTest = false;
+    process.env.GEMINI_MODEL = 'gemini-3-flash-preview';
+
+    try {
+      // 1. Primary 503 then fallback model succeeds
+      let callCount = 0;
+      axios.defaults.adapter = async (reqCfg) => {
+        callCount += 1;
+        if (String(reqCfg.url).includes('gemini-3-flash-preview')) {
+          return {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: { 'retry-after': '0' },
+            data: 'Service Unavailable',
+            config: reqCfg,
+          };
+        }
+        return {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': 'application/json' },
+          data: {
+            candidates: [{ content: { parts: [{ text: '{"summary":"Fallback model succeeded"}' }] } }],
+          },
+          config: reqCfg,
+        };
+      };
+
+      const okFallback = await callGeminiGenerate({ prompt: 'Test fallback', timeoutMs: 2000 });
+      expect(okFallback.available).toBe(true);
+      expect(okFallback.model).toBe('gemini-2.5-flash');
+      expect(callCount).toBeGreaterThanOrEqual(2);
+
+      // 2. All models fail 503 -> honest service_unavailable fallback status
+      axios.defaults.adapter = async (reqCfg) => ({
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: { 'retry-after': '0' },
+        data: 'Model overloaded',
+        config: reqCfg,
+      });
+      const allDown = await callGeminiGenerate({ prompt: 'Test all 503', timeoutMs: 2000 });
+      expect(allDown.available).toBe(false);
+      expect(['service_unavailable', 'unavailable']).toContain(allDown.status);
+      expect(allDown.attemptsSummary.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      axios.defaults.adapter = origAdapter;
+      config.providers.geminiApiKey = prevKey;
+      config.isTest = prevIsTest;
+      if (prevModel === undefined) delete process.env.GEMINI_MODEL;
+      else process.env.GEMINI_MODEL = prevModel;
+    }
+  });
+
+  it('supports Code 93, fake synthetic barcode detection, shipping/social classification, and clean HTTP 404 not_found handling', async () => {
+    const axios = require('axios');
+    const config = require('../src/config/env');
+    const { validateBarcodeIdentifier, analyzeBarcodeIntelligence } = require('../src/services/barcodeIntelService');
+    const { classifyScannedContent } = require('../src/services/contentClassifierService');
+
+    expect(validateBarcodeIdentifier('CODE93-INTL-2026', 'CODE_93').valid).toBe(true);
+    expect(classifyScannedContent({ decodedPayload: '1Z999AA10123456784' }).category).toBe('shipping_logistics');
+    expect(classifyScannedContent({ decodedPayload: 'https://instagram.com/officialbrand' }).category).toBe('social_media_qr');
+
+    // Repeated-digit synthetic placeholder barcode detection (both valid checksum 00000000 & invalid 11111111)
+    const synthValid = await analyzeBarcodeIntelligence({ barcode: '00000000' });
+    expect(synthValid.factors.some((f) => f.code === 'SYNTHETIC_PLACEHOLDER_BARCODE')).toBe(true);
+    const synthIntel = await analyzeBarcodeIntelligence({ barcode: '11111111' });
+    expect(synthIntel.factors.some((f) => f.code === 'SYNTHETIC_PLACEHOLDER_BARCODE')).toBe(true);
+
+    // OpenBeautyFacts/OpenProductsFacts HTTP 404 maps cleanly to not_found (never error or Verification unavailable)
+    const { lookupBarcode } = require('../src/providers/commerceAndAiProviders');
+    const prevIsTest = config.isTest;
+    const origAdapter = axios.defaults.adapter;
+    config.isTest = false;
+    axios.defaults.adapter = async (reqCfg) => ({
+      status: 404,
+      statusText: 'Not Found',
+      headers: { 'content-type': 'application/json' },
+      data: { code: '12345670', status: 0, status_verbose: 'product not found' },
+      config: reqCfg,
+    });
+    try {
+      const lookupRes = await lookupBarcode('12345670', null, { bypassCache: true });
+      expect(lookupRes.status).toBe('not_found');
+      expect(lookupRes.data.found).toBe(false);
+      expect(lookupRes.data.sourcesTried.every((s) => s.status !== 'error')).toBe(true);
+    } finally {
+      axios.defaults.adapter = origAdapter;
+      config.isTest = prevIsTest;
+    }
+  });
 });

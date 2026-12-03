@@ -39,7 +39,76 @@ function validateBarcodeIdentifier(rawCode, formatHint = '') {
     return { valid: false, format: 'NONE', reason: 'No barcode provided.' };
   }
 
-  if (upperHint === 'CODE_128' || (/[A-Za-z-]/.test(trimmed) && !['CODE_39', 'DATA_MATRIX'].includes(upperHint))) {
+  const compactUpper = trimmed.replace(/[-\s]/g, '').toUpperCase();
+  if (
+    upperHint === 'ISBN_10' ||
+    upperHint === 'ISBN-10' ||
+    (!['CODE_128', 'CODE_39', 'DATA_MATRIX', 'PDF_417', 'AZTEC', 'CODABAR', 'ITF'].includes(upperHint) && /^\d{9}[\dX]$/.test(compactUpper))
+  ) {
+    if (/^\d{9}[\dX]$/.test(compactUpper)) {
+      let isbnSum = 0;
+      for (let i = 0; i < 10; i += 1) {
+        const val = compactUpper[i] === 'X' ? 10 : Number(compactUpper[i]);
+        isbnSum += (10 - i) * val;
+      }
+      const validIsbn10 = isbnSum % 11 === 0;
+      return {
+        valid: validIsbn10,
+        format: 'ISBN-10',
+        normalizedCode: compactUpper,
+        checksumApplicable: true,
+        reason: validIsbn10
+          ? 'ISBN-10 modulo-11 checksum is mathematically valid (identifies book edition record, not physical originality).'
+          : 'ISBN-10 modulo-11 checksum mismatch.',
+      };
+    }
+  }
+
+  if (upperHint === 'CODABAR') {
+    const validCodabar = /^[A-Da-d]?[0-9\-$:/.+]{2,36}[A-Da-d]?$/.test(trimmed);
+    return {
+      valid: validCodabar,
+      format: 'CODABAR',
+      normalizedCode: trimmed.toUpperCase(),
+      checksumApplicable: false,
+      reason: validCodabar ? 'Valid Codabar identifier structure.' : 'Invalid characters or length for Codabar.',
+    };
+  }
+
+  if (upperHint === 'PDF_417' || upperHint === 'PDF417') {
+    const validPdf = trimmed.length >= 4 && trimmed.length <= 1850;
+    return {
+      valid: validPdf,
+      format: 'PDF_417',
+      normalizedCode: trimmed,
+      checksumApplicable: false,
+      reason: validPdf ? 'Valid PDF417 2D stacked barcode payload structure.' : 'Unsupported PDF417 payload length.',
+    };
+  }
+
+  if (upperHint === 'AZTEC') {
+    const validAztec = trimmed.length >= 4 && trimmed.length <= 1850;
+    return {
+      valid: validAztec,
+      format: 'AZTEC',
+      normalizedCode: trimmed,
+      checksumApplicable: false,
+      reason: validAztec ? 'Valid Aztec 2D barcode payload structure.' : 'Unsupported Aztec payload length.',
+    };
+  }
+
+  if (upperHint === 'CODE_93') {
+    const valid93 = /^[0-9A-Z\-.\s$/+%]{2,48}$/.test(trimmed.toUpperCase());
+    return {
+      valid: valid93,
+      format: 'CODE_93',
+      normalizedCode: trimmed.toUpperCase(),
+      checksumApplicable: false,
+      reason: valid93 ? 'Valid Code 93 identifier structure.' : 'Invalid characters for Code 93.',
+    };
+  }
+
+  if (upperHint === 'CODE_128' || (/[A-Za-z-]/.test(trimmed) && !['CODE_39', 'DATA_MATRIX', 'CODE_93'].includes(upperHint))) {
     const validAscii = /^[\x20-\x7E]{4,48}$/.test(trimmed);
     return {
       valid: validAscii,
@@ -136,6 +205,7 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
   const factors = [];
   let registry = null;
 
+  const normDigits = String(validation.normalizedCode || barcode || '').replace(/\D/g, '');
   if (!validation.valid) {
     factors.push({
       code: 'INVALID_BARCODE',
@@ -145,6 +215,16 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
       evidence: validation.reason,
       source: 'barcode_intelligence',
     });
+    if (normDigits.length >= 8 && /^(\d)\1{7,}$/.test(normDigits)) {
+      factors.push({
+        code: 'SYNTHETIC_PLACEHOLDER_BARCODE',
+        title: 'Synthetic / Repeated-Digit Placeholder Barcode',
+        severity: 'high',
+        weight: 38,
+        evidence: `Identifier "${normDigits}" consists solely of repeated identical digits — typical of placeholder test labels or fabricated packaging.`,
+        source: 'fake_barcode_detector',
+      });
+    }
   } else {
     factors.push({
       code: 'VALID_BARCODE_CHECKSUM',
@@ -155,7 +235,27 @@ async function analyzeBarcodeIntelligence({ barcode, formatHint = '', claimedBra
       source: 'barcode_intelligence',
     });
 
-    if (validation.normalizedCode && /^\d{8,14}$/.test(validation.normalizedCode)) {
+    if (normDigits.length >= 8 && /^(\d)\1{7,}$/.test(normDigits)) {
+      factors.push({
+        code: 'SYNTHETIC_PLACEHOLDER_BARCODE',
+        title: 'Synthetic / Repeated-Digit Placeholder Barcode',
+        severity: 'high',
+        weight: 38,
+        evidence: `Identifier "${normDigits}" consists solely of repeated identical digits — typical of placeholder test labels or fabricated packaging.`,
+        source: 'fake_barcode_detector',
+      });
+    } else if (normDigits.length === 13 && (/^(02|2[0-9])/.test(normDigits))) {
+      factors.push({
+        code: 'GS1_INTERNAL_RESTRICTED_PREFIX',
+        title: 'Store-Internal / Variable-Weight GS1 Prefix (02 / 20–29)',
+        severity: 'low',
+        weight: 10,
+        evidence: `Prefix "${normDigits.slice(0, 2)}..." is reserved by GS1 for in-store / variable-weight or restricted internal use rather than global branded distribution.`,
+        source: 'fake_barcode_detector',
+      });
+    }
+
+    if (validation.normalizedCode && /^(\d{8,14}|\d{9}[\dX])$/i.test(validation.normalizedCode)) {
       registry = await lookupBarcode(validation.normalizedCode, userId);
       if (registry.status === 'ok' && registry.data?.found) {
         const regBrand = (registry.data.brand || '').toLowerCase();

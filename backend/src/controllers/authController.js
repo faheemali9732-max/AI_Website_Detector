@@ -4,29 +4,22 @@ const config = require('../config/env');
 const { User, Session, PasswordReset, UserSettings, Notification, AuditLog } = require('../models');
 const {
   normalizeEmail,
-  normalizePhone,
   generateSecureToken,
   sha256,
 } = require('../security/cryptoUtils');
 const { issueCsrfToken } = require('../security/csrfMiddleware');
-const { createCaptchaChallenge, verifyAndConsumeCaptcha } = require('../services/captchaService');
 const { issueOtp, verifyOtpCode } = require('../services/otpService');
 const { sendSuccess } = require('../utils/apiResponse');
 const AppError = require('../utils/AppError');
 
 const BCRYPT_ROUNDS = config.isTest ? 8 : 12;
 
-function resolveIdentifier(identifier, authMethod, countryCode = '+92') {
-  const trimmed = String(identifier || '').trim();
-  const isEmail = authMethod ? authMethod === 'email' : trimmed.includes('@');
-  if (isEmail) {
-    return { channel: 'email', normalized: normalizeEmail(trimmed) };
+function resolveEmailIdentifier(identifier) {
+  const normalized = normalizeEmail(identifier);
+  if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalized)) {
+    throw new AppError('Valid email address is required.', 400, 'VALIDATION_ERROR');
   }
-  const hasPlus = trimmed.startsWith('+');
-  return {
-    channel: 'phone',
-    normalized: hasPlus ? `+${trimmed.replace(/[^\d]/g, '')}` : normalizePhone(countryCode, trimmed),
-  };
+  return { channel: 'email', normalized };
 }
 
 function setAuthCookies(res, { accessToken, refreshToken, rememberMe }) {
@@ -66,15 +59,6 @@ function signAccessToken(user, sessionId) {
   );
 }
 
-async function getCaptcha(req, res, next) {
-  try {
-    const challenge = await createCaptchaChallenge(req.ip);
-    return sendSuccess(res, { message: 'CAPTCHA challenge generated.', data: challenge });
-  } catch (err) {
-    return next(err);
-  }
-}
-
 async function getCsrf(req, res) {
   const csrfToken = issueCsrfToken(res);
   return sendSuccess(res, { message: 'CSRF token issued.', data: { csrfToken } });
@@ -86,19 +70,12 @@ async function register(req, res, next) {
       firstName,
       middleName,
       lastName,
-      authMethod,
       identifier,
-      countryCode,
       password,
-      captchaId,
-      captchaAnswer,
     } = req.body;
 
-    await verifyAndConsumeCaptcha(captchaId, captchaAnswer);
-
-    const { channel, normalized } = resolveIdentifier(identifier, authMethod, countryCode);
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
-    let existing = await User.findOne(query);
+    const { channel, normalized } = resolveEmailIdentifier(identifier);
+    let existing = await User.findOne({ email: normalized });
 
     if (existing && existing.isVerified && existing.status !== 'deleted') {
       throw new AppError('Account already exists.', 409, 'ACCOUNT_EXISTS');
@@ -111,7 +88,6 @@ async function register(req, res, next) {
       existing.middleName = middleName || '';
       existing.lastName = lastName;
       existing.passwordHash = passwordHash;
-      existing.countryCode = countryCode || '+92';
       existing.acceptedTermsAt = new Date();
       existing.status = 'pending';
       await existing.save();
@@ -121,8 +97,7 @@ async function register(req, res, next) {
         middleName: middleName || '',
         lastName,
         authMethod: channel,
-        ...(channel === 'email' ? { email: normalized } : { phone: normalized }),
-        countryCode: countryCode || '+92',
+        email: normalized,
         passwordHash,
         status: 'pending',
         isVerified: false,
@@ -165,13 +140,12 @@ async function register(req, res, next) {
 
 async function verifyRegistrationOtp(req, res, next) {
   try {
-    const { identifier, authMethod, countryCode, otp } = req.body;
-    const { channel, normalized } = resolveIdentifier(identifier, authMethod, countryCode);
+    const { identifier, otp } = req.body;
+    const { normalized } = resolveEmailIdentifier(identifier);
 
     await verifyOtpCode({ identifier: normalized, purpose: 'registration', otp });
 
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
-    const user = await User.findOne(query);
+    const user = await User.findOne({ email: normalized });
     if (!user) {
       throw new AppError('Registration record not found.', 404, 'USER_NOT_FOUND');
     }
@@ -215,10 +189,9 @@ async function verifyRegistrationOtp(req, res, next) {
 
 async function resendOtp(req, res, next) {
   try {
-    const { identifier, authMethod, countryCode, purpose } = req.body;
-    const { channel, normalized } = resolveIdentifier(identifier, authMethod, countryCode);
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
-    const user = await User.findOne(query);
+    const { identifier, purpose } = req.body;
+    const { channel, normalized } = resolveEmailIdentifier(identifier);
+    const user = await User.findOne({ email: normalized });
 
     if (!user) {
       if (purpose === 'password_reset') {
@@ -252,11 +225,10 @@ async function resendOtp(req, res, next) {
 
 async function login(req, res, next) {
   try {
-    const { identifier, password, rememberMe, countryCode, captchaId, captchaAnswer } = req.body;
-    const { channel, normalized } = resolveIdentifier(identifier, null, countryCode);
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
+    const { identifier, password, rememberMe } = req.body;
+    const { normalized } = resolveEmailIdentifier(identifier);
 
-    const user = await User.findOne(query).select('+passwordHash');
+    const user = await User.findOne({ email: normalized }).select('+passwordHash');
     if (!user || user.status === 'deleted') {
       throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS');
     }
@@ -268,15 +240,6 @@ async function login(req, res, next) {
         423,
         'ACCOUNT_LOCKED'
       );
-    }
-
-    if (user.failedLoginAttempts >= 3) {
-      if (!captchaId || !captchaAnswer) {
-        throw new AppError('Security verification required. Please solve the CAPTCHA.', 403, 'CAPTCHA_REQUIRED', {
-          requiresCaptcha: true,
-        });
-      }
-      await verifyAndConsumeCaptcha(captchaId, captchaAnswer);
     }
 
     const passwordMatches = await bcrypt.compare(password, user.passwordHash);
@@ -304,9 +267,7 @@ async function login(req, res, next) {
         details: { attempts: user.failedLoginAttempts },
       });
 
-      throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS', {
-        requiresCaptcha: user.failedLoginAttempts >= 3,
-      });
+      throw new AppError('Invalid credentials.', 401, 'INVALID_CREDENTIALS');
     }
 
     if (!user.isVerified || user.status === 'pending') {
@@ -435,10 +396,9 @@ async function logout(req, res, next) {
 
 async function forgotPassword(req, res, next) {
   try {
-    const { identifier, countryCode } = req.body;
-    const { channel, normalized } = resolveIdentifier(identifier, null, countryCode);
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
-    const user = await User.findOne(query);
+    const { identifier } = req.body;
+    const { channel, normalized } = resolveEmailIdentifier(identifier);
+    const user = await User.findOne({ email: normalized });
 
     let devOtpData = {};
     if (user && user.isVerified && user.status !== 'deleted') {
@@ -475,12 +435,11 @@ async function forgotPassword(req, res, next) {
 
 async function verifyRecoveryOtp(req, res, next) {
   try {
-    const { identifier, countryCode, otp } = req.body;
-    const { channel, normalized } = resolveIdentifier(identifier, null, countryCode);
+    const { identifier, otp } = req.body;
+    const { normalized } = resolveEmailIdentifier(identifier);
 
     const otpRecord = await verifyOtpCode({ identifier: normalized, purpose: 'password_reset', otp });
-    const query = channel === 'email' ? { email: normalized } : { phone: normalized };
-    const user = await User.findOne(query);
+    const user = await User.findOne({ email: normalized });
     if (!user) {
       throw new AppError('Invalid recovery request.', 400, 'INVALID_RECOVERY');
     }
@@ -509,8 +468,8 @@ async function verifyRecoveryOtp(req, res, next) {
 
 async function resetPassword(req, res, next) {
   try {
-    const { identifier, countryCode, resetToken, newPassword } = req.body;
-    const { normalized } = resolveIdentifier(identifier, null, countryCode);
+    const { identifier, resetToken, newPassword } = req.body;
+    const { normalized } = resolveEmailIdentifier(identifier);
 
     const resetRecord = await PasswordReset.findOneAndUpdate(
       {
@@ -583,7 +542,6 @@ async function getMe(req, res, next) {
 }
 
 module.exports = {
-  getCaptcha,
   getCsrf,
   register,
   verifyRegistrationOtp,

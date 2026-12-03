@@ -6,6 +6,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import store from '../src/redux/store';
 import { lookupProductByCode } from '../src/redux/slices/scannerSlice';
+import { parseQuickEntities } from '../src/utils/ocrProcessor';
+import * as codeDecoder from '../src/utils/codeDecoder';
 import ProofPhotoUpload from '../src/components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../src/components/evidence/BarcodeQrScannerModal';
 import ProductVerificationPage from '../src/pages/scanners/ProductVerificationPage';
@@ -247,7 +249,7 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
         enumerateDevices: vi.fn().mockResolvedValue([{ deviceId: 'cam-1', kind: 'videoinput', label: 'Simulated Webcam' }]),
         getUserMedia: vi.fn().mockResolvedValue({
           getTracks: () => [{ stop: stopTrackMock }],
-          getVideoTracks: () => [{ stop: stopTrackMock, getCapabilities: () => ({ torch: false }) }],
+          getVideoTracks: () => [{ stop: stopTrackMock, applyConstraints: vi.fn().mockResolvedValue(undefined), getCapabilities: () => ({ torch: false }) }],
         }),
       },
     });
@@ -256,7 +258,14 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Capture Photo/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Stop Camera/i })).toBeInTheDocument();
+      expect(screen.getByLabelText(/Select camera resolution/i)).toBeInTheDocument();
     });
+
+    const diagBtn = screen.getByRole('button', { name: /Real-Time Developer Diagnostics/i });
+    fireEvent.click(diagBtn);
+    expect(screen.getByText(/Active Decoder:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Frames Processed:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Last Decoder Error:/i)).toBeInTheDocument();
 
     rerender(
       <Provider store={store}>
@@ -327,5 +336,151 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     expect(screen.getAllByText(/PRODUCT RECORD FOUND/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/gemini-3-flash-preview/i)).toBeInTheDocument();
     expect(screen.getByText(/Contains humectant glycerin/i)).toBeInTheDocument();
+  });
+
+  it('auto-detects QR/barcode directly from live video stream without clicking Capture Photo and supports Scan Again', async () => {
+    const onDetected = vi.fn();
+    const stopTrackMock = vi.fn();
+    const origMediaDevices = navigator.mediaDevices;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const origPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = vi.fn().mockResolvedValue(undefined);
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({ data: new Uint8ClampedArray(160 * 90 * 4).fill(180) })),
+    }));
+    const decodeSpy = vi
+      .spyOn(codeDecoder, 'decodeCanvasFrame')
+      .mockResolvedValue({ ok: true, text: '4006381333931', format: 'EAN_13', engine: 'mock_stream' });
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn().mockResolvedValue([{ deviceId: 'cam-auto', kind: 'videoinput', label: 'Simulated Retail Cam' }]),
+        getUserMedia: vi.fn().mockResolvedValue({
+          getTracks: () => [{ stop: stopTrackMock }],
+          getVideoTracks: () => [{ stop: stopTrackMock, applyConstraints: vi.fn().mockResolvedValue(undefined), getCapabilities: () => ({ torch: false }) }],
+        }),
+      },
+    });
+
+    renderWithProviders(
+      <BarcodeQrScannerModal isOpen onClose={vi.fn()} onDetected={onDetected} continuousMode />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Start Camera/i }));
+    await waitFor(() => {
+      const videoEl = document.querySelector('video');
+      expect(videoEl).toBeTruthy();
+      Object.defineProperty(videoEl, 'readyState', { value: 4, configurable: true });
+      Object.defineProperty(videoEl, 'videoWidth', { value: 640, configurable: true });
+      Object.defineProperty(videoEl, 'videoHeight', { value: 480, configurable: true });
+    });
+
+    await waitFor(
+      () => {
+        expect(onDetected).toHaveBeenCalledWith(
+          expect.objectContaining({ text: '4006381333931', format: 'EAN_13' })
+        );
+      },
+      { timeout: 2500 }
+    );
+
+    const scanAgainBtn = screen.getByRole('button', { name: /Scan Again/i });
+    fireEvent.click(scanAgainBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Stop Camera/i }));
+    expect(stopTrackMock).toHaveBeenCalled();
+
+    decodeSpy.mockRestore();
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+    HTMLMediaElement.prototype.play = origPlay;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: origMediaDevices });
+  });
+
+  it('extracts Pakistan utility bill entities via OCR parser, renders Incomplete Verification + Utility Bill + deterministic Gemini fallback cards cleanly', () => {
+    const billParsed = parseQuickEntities(
+      'GEPCO Electricity Bill\nReference No: 12142310456789\nConsumer ID: 0987654\nMeter No: M12345\nBilling Month: Oct 2026\nUnits Consumed: 245\nDue Date: 25 Oct 2026\nPayable Within Due Date: Rs 8500\nPayable After Due Date: Rs 9200'
+    );
+    expect(billParsed.isUtilityBillText).toBe(true);
+    expect(billParsed.utilityBill.providerKey).toBe('GEPCO');
+    expect(billParsed.utilityBill.referenceNumber).toBe('12142310456789');
+
+    renderWithProviders(
+      <ScanResultPanel
+        scan={{ _id: 'scan-bill-1', scanType: 'universal', target: 'Barcode: 12345670', createdAt: new Date().toISOString() }}
+        result={{
+          overallRiskScore: null,
+          riskCategory: 'Inconclusive',
+          classification: { label: 'Utility Bill (Electricity / Gas / Water)' },
+          authenticityAssessment: {
+            classification: 'INCONCLUSIVE',
+            verificationStatus: 'Insufficient evidence',
+            badgeColor: 'yellow',
+            reason: 'Verification Incomplete — insufficient catalog proof.',
+          },
+          verificationBreakdown: {
+            identifierValidity: 'Valid (EAN-8)',
+            itemIdentification: 'Identified (GEPCO utility bill)',
+            sourceVerification: 'Unverified — no authoritative source match',
+            authenticityAssessment: 'Insufficient evidence',
+            observedRisk: 'Verification Incomplete (Inconclusive)',
+            evidenceCompleteness: 'Insufficient',
+            evidenceCompletenessPercent: 25,
+          },
+          utilityBillDetails: {
+            providerName: 'Gujranwala Electric Power Company (GEPCO)',
+            providerKey: 'GEPCO',
+            utilityType: 'Electricity Bill',
+            referenceNumber: '12142310456789',
+            consumerNumber: '0987654',
+            meterNumber: 'M12345',
+            billingMonth: 'Oct 2026',
+            unitsConsumed: '245',
+            dueDate: '25 Oct 2026',
+            payableWithinDueDate: 'PKR 8,500',
+            payableAfterDueDate: 'PKR 9,200',
+            officialPortal: 'https://www.gepco.com.pk/',
+            verificationSummary: 'Fields extracted from uploaded bill text.',
+          },
+          aiInsights: {
+            available: false,
+            isAiGenerated: false,
+            provider: 'gemini_unavailable_fallback',
+            status: 'unavailable',
+            reason: 'Gemini API returned HTTP 503 after retries.',
+          },
+          riskFactors: [],
+          recommendedActions: ['Verify on official GEPCO portal'],
+          limitations: ['EAN-8 barcode alone cannot uniquely retrieve utility billing data.'],
+        }}
+      />
+    );
+
+    expect(screen.getAllByText(/Verification Incomplete/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/^0\/100$/)).toBeNull();
+    expect(screen.getByText(/Utility Bill Verification & Field Extraction/i)).toBeInTheDocument();
+    expect(screen.getByText(/Deterministic Rule-Based Assessment Only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Identifier Validity/i)).toBeInTheDocument();
+  });
+
+  it('ProofPhotoUpload suppresses duplicate attached image files', () => {
+    const onChange = vi.fn();
+    const firstFile = new File(['samebytes'], 'duplicate.png', { type: 'image/png', lastModified: 1700000000000 });
+    const existingItem = {
+      id: 'existing-1',
+      file: firstFile,
+      fileSig: `${firstFile.name}:${firstFile.size}:${firstFile.lastModified}`,
+      previewUrl: 'blob:existing',
+      category: 'Product photo',
+      sizeLabel: '9 B',
+    };
+
+    const { container } = renderWithProviders(
+      <ProofPhotoUpload files={[existingItem]} onChange={onChange} allowedCategories={['Product photo']} />
+    );
+
+    const fileInput = container.querySelector('input[type="file"]');
+    fireEvent.change(fileInput, { target: { files: [firstFile] } });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

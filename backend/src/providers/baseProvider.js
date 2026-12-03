@@ -21,6 +21,17 @@ function setCached(key, value, ttlMs = 5 * 60 * 1000) {
   cacheStore.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
+const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+
+function computeBackoffMs(attempt, retryAfterHeader = null, baseDelayMs = 350) {
+  const parsedRetryAfter = Number(retryAfterHeader);
+  if (!Number.isNaN(parsedRetryAfter) && parsedRetryAfter > 0) {
+    return Math.min(3500, parsedRetryAfter * 1000);
+  }
+  const jitter = Math.floor(Math.random() * 150);
+  return Math.min(3500, baseDelayMs * 2 ** attempt + jitter);
+}
+
 async function executeProviderRequest({
   provider,
   endpoint,
@@ -29,6 +40,8 @@ async function executeProviderRequest({
   data = undefined,
   timeoutMs = 5000,
   retries = 1,
+  retryBaseDelayMs = 350,
+  treat404AsNotFound = false,
   cacheKey = null,
   cacheTtlMs = 5 * 60 * 1000,
   userId = null,
@@ -42,6 +55,7 @@ async function executeProviderRequest({
 
   const start = Date.now();
   let lastError = null;
+  let lastStatus = null;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
@@ -54,6 +68,7 @@ async function executeProviderRequest({
         validateStatus: () => true,
       });
 
+      lastStatus = res.status;
       const latencyMs = Date.now() - start;
       try {
         await APIUsage.create({
@@ -70,22 +85,12 @@ async function executeProviderRequest({
         // Never fail scan on telemetry write failure
       }
 
-      if (res.status === 429) {
-        return {
-          provider,
-          available: true,
-          status: 'rate_limited',
-          data: null,
-          reason: `${provider} rate limit exceeded (HTTP 429).`,
-          checkedAt: new Date().toISOString(),
-        };
-      }
-
       if (res.status >= 200 && res.status < 300) {
         const result = {
           provider,
           available: true,
           status: 'ok',
+          httpStatus: res.status,
           data: res.data,
           reason: null,
           checkedAt: new Date().toISOString(),
@@ -94,11 +99,43 @@ async function executeProviderRequest({
         return result;
       }
 
+      if (treat404AsNotFound && res.status === 404) {
+        const notFoundRes = {
+          provider,
+          available: true,
+          status: 'not_found',
+          httpStatus: 404,
+          data: res.data || null,
+          reason: null,
+          checkedAt: new Date().toISOString(),
+        };
+        if (cacheKey) setCached(cacheKey, notFoundRes, cacheTtlMs);
+        return notFoundRes;
+      }
+
+      if (RETRYABLE_HTTP_STATUSES.has(res.status) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, computeBackoffMs(attempt, res.headers?.['retry-after'], retryBaseDelayMs)));
+        continue;
+      }
+
+      if (res.status === 429) {
+        return {
+          provider,
+          available: true,
+          status: 'rate_limited',
+          httpStatus: 429,
+          data: null,
+          reason: `${provider} rate limit exceeded (HTTP 429).`,
+          checkedAt: new Date().toISOString(),
+        };
+      }
+
       lastError = `HTTP ${res.status}`;
+      break;
     } catch (err) {
       lastError = err.code || err.message;
       if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
+        await new Promise((r) => setTimeout(r, computeBackoffMs(attempt, null, retryBaseDelayMs)));
       }
     }
   }
@@ -106,7 +143,8 @@ async function executeProviderRequest({
   return {
     provider,
     available: false,
-    status: 'error',
+    status: lastStatus === 503 ? 'service_unavailable' : 'error',
+    httpStatus: lastStatus,
     data: null,
     reason: `${provider} request failed: ${lastError}`,
     checkedAt: new Date().toISOString(),

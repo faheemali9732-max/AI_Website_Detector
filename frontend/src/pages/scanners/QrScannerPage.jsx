@@ -61,6 +61,7 @@ export default function QrScannerPage() {
 
       setStageNote('Analyzing QR safety & domain/manufacturer evidence...');
       const activeFiles = filesOverride || evidenceFiles;
+      let scanAct;
       if (activeFiles.length > 0) {
         const fd = new FormData();
         fd.append('decodedPayload', cleaned);
@@ -69,9 +70,9 @@ export default function QrScannerPage() {
         fd.append('productContext', String(autoProdCtx));
         fd.append('evidenceCategories', JSON.stringify(activeFiles.map((x) => x.category)));
         activeFiles.forEach((x) => fd.append('evidenceFiles', x.file));
-        await dispatch(executeScan({ endpoint: '/scans/qr', payload: fd, isFormData: true }));
+        scanAct = await dispatch(executeScan({ endpoint: '/scans/qr', payload: fd, isFormData: true }));
       } else {
-        await dispatch(
+        scanAct = await dispatch(
           executeScan({
             endpoint: '/scans/qr',
             payload: {
@@ -84,6 +85,10 @@ export default function QrScannerPage() {
         );
       }
       setStageNote('Analysis completed (QR links are never opened automatically).');
+      return {
+        ok: executeScan.fulfilled.match(scanAct),
+        status: executeScan.fulfilled.match(scanAct) ? '200 OK (QR analyzed)' : (scanAct.payload || 'QR scan error'),
+      };
     },
     [claimedBrand, claimedProductId, dispatch, evidenceFiles, productContext]
   );
@@ -221,7 +226,7 @@ export default function QrScannerPage() {
         }}
         onDetected={(res) => {
           setDecodedPayload(res.text);
-          runQrAnalysis(res.text);
+          return runQrAnalysis(res.text);
         }}
       />
     </div>

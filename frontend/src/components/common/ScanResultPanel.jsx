@@ -45,40 +45,137 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
 
     doc.setFontSize(11);
     doc.text(`Scan ID: ${scan._id}`, 14, 38);
-    doc.text(`Scan Type: ${scan.scanType}`, 14, 45);
+    doc.text(`Scan Type: ${scan.scanType}${result.classification?.label ? ` (${result.classification.label})` : ''}`, 14, 45);
     doc.text(`Target: ${String(scan.target).slice(0, 75)}`, 14, 52);
-    doc.text(`Risk Score: ${score !== null ? `${score}/100` : 'Inconclusive'} (${result.riskCategory})`, 14, 59);
+    doc.text(
+      `Risk Score: ${score !== null && score !== undefined ? `${score}/100` : 'Verification Incomplete'} (${result.riskCategory})`,
+      14,
+      59
+    );
     doc.text(`Timestamp: ${new Date(scan.createdAt).toLocaleString()}`, 14, 66);
 
-    let y = 78;
+    let y = 76;
+    const ensurePageSpace = (needed = 14) => {
+      if (y + needed > 275) {
+        doc.addPage();
+        y = 20;
+      }
+    };
+
+    if (result.authenticityAssessment?.verificationStatus || result.authenticityAssessment?.classification) {
+      ensurePageSpace(14);
+      doc.setFontSize(10.5);
+      doc.text(
+        `Verification Outcome: ${result.authenticityAssessment.verificationStatus || result.authenticityAssessment.classification}`,
+        14,
+        y
+      );
+      y += 6;
+      doc.setFontSize(9);
+      const reasonLines = doc.splitTextToSize(String(result.authenticityAssessment.reason || ''), 180);
+      doc.text(reasonLines, 14, y);
+      y += reasonLines.length * 4.5 + 3;
+    }
+
+    if (result.verificationBreakdown) {
+      ensurePageSpace(24);
+      doc.setFontSize(11);
+      doc.text('6-Factor Verification Breakdown:', 14, y);
+      y += 6;
+      doc.setFontSize(9);
+      [
+        `Identifier Validity: ${result.verificationBreakdown.identifierValidity}`,
+        `Item Identification: ${result.verificationBreakdown.itemIdentification}`,
+        `Source Verification: ${result.verificationBreakdown.sourceVerification}`,
+        `Authenticity Assessment: ${result.verificationBreakdown.authenticityAssessment}`,
+        `Observed Risk: ${result.verificationBreakdown.observedRisk}`,
+        `Evidence Completeness: ${result.verificationBreakdown.evidenceCompleteness} (${result.verificationBreakdown.evidenceCompletenessPercent ?? 0}%)`,
+      ].forEach((row) => {
+        ensurePageSpace(6);
+        doc.text(`- ${row}`, 14, y);
+        y += 5;
+      });
+      y += 2;
+    }
+
+    if (result.utilityBillDetails) {
+      const b = result.utilityBillDetails;
+      ensurePageSpace(28);
+      doc.setFontSize(11);
+      doc.text('Utility Bill Verification Summary:', 14, y);
+      y += 6;
+      doc.setFontSize(9);
+      [
+        `Utility Provider: ${b.providerName} (${b.utilityType})`,
+        `Reference No: ${b.referenceNumber} | Consumer ID: ${b.consumerNumber} | Meter: ${b.meterNumber}`,
+        `Billing Month: ${b.billingMonth} | Units: ${b.unitsConsumed} | Due Date: ${b.dueDate}`,
+        `Within Due Date: ${b.payableWithinDueDate} | After Due Date: ${b.payableAfterDueDate}`,
+      ].forEach((row) => {
+        ensurePageSpace(6);
+        const lines = doc.splitTextToSize(`- ${row}`, 180);
+        doc.text(lines, 14, y);
+        y += lines.length * 4.8;
+      });
+      y += 3;
+    } else if (result.productDetails) {
+      const p = result.productDetails;
+      ensurePageSpace(24);
+      doc.setFontSize(11);
+      doc.text('Retrieved Item / Product Record:', 14, y);
+      y += 6;
+      doc.setFontSize(9);
+      [
+        `Name: ${p.productName} | Brand: ${p.brandName}`,
+        `Category: ${p.productCategory} | Barcode (${p.barcodeFormat || 'N/A'}): ${p.barcode || 'Not Available'}`,
+        `Data Source: ${p.matchedProvider || 'None matched'} | Status: ${p.statusLabel || 'N/A'}`,
+      ].forEach((row) => {
+        ensurePageSpace(6);
+        const lines = doc.splitTextToSize(`- ${row}`, 180);
+        doc.text(lines, 14, y);
+        y += lines.length * 4.8;
+      });
+      y += 3;
+    }
+
+    ensurePageSpace(14);
     doc.setFontSize(12);
     doc.text('Detected Risk Factors & Evidence:', 14, y);
     y += 7;
     doc.setFontSize(9.5);
     (result.riskFactors || []).slice(0, 12).forEach((f, idx) => {
       const lines = doc.splitTextToSize(`${idx + 1}. [${f.severity.toUpperCase()}] ${f.title}: ${f.evidence}`, 180);
-      if (y + lines.length * 5 > 275) {
-        doc.addPage();
-        y = 20;
-      }
+      ensurePageSpace(lines.length * 5 + 3);
       doc.text(lines, 14, y);
       y += lines.length * 5 + 2;
     });
 
     y += 4;
-    if (y > 250) {
-      doc.addPage();
-      y = 20;
-    }
+    ensurePageSpace(16);
     doc.setFontSize(12);
     doc.text('Recommended Actions:', 14, y);
     y += 7;
     doc.setFontSize(9.5);
     (result.recommendedActions || []).forEach((act) => {
       const lines = doc.splitTextToSize(`- ${act}`, 180);
+      ensurePageSpace(lines.length * 5 + 2);
       doc.text(lines, 14, y);
       y += lines.length * 5 + 1;
     });
+
+    if (result.limitations?.length) {
+      y += 4;
+      ensurePageSpace(14);
+      doc.setFontSize(11);
+      doc.text('Verification Limitations & Disclaimers:', 14, y);
+      y += 6;
+      doc.setFontSize(9);
+      result.limitations.forEach((lim) => {
+        const lines = doc.splitTextToSize(`- ${lim}`, 180);
+        ensurePageSpace(lines.length * 4.8 + 2);
+        doc.text(lines, 14, y);
+        y += lines.length * 4.8 + 1;
+      });
+    }
 
     doc.save(`ai-website-detector-report-${scan._id}.pdf`);
     toast.success('PDF report downloaded');
@@ -213,29 +310,59 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
       <div className="p-4 rounded-xl border" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <div className="text-xs uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-              Explainable Risk Score
+            <div className="text-xs uppercase tracking-wider flex flex-wrap items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+              <span>Explainable Risk Score</span>
+              {result.classification?.label && (
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 normal-case">
+                  {result.classification.label}
+                </span>
+              )}
             </div>
             <div className="text-3xl font-extrabold font-mono mt-0.5">
-              {score !== null && score !== undefined ? `${score}/100` : 'Inconclusive'}
+              {score !== null && score !== undefined ? `${score}/100` : 'Verification Incomplete'}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {result.authenticityAssessment?.classification && (
+            {(result.authenticityAssessment?.verificationStatus || result.authenticityAssessment?.classification) && (
               <span
                 className={`px-3 py-1 rounded-full text-xs font-bold border ${
                   AUTH_BADGE_COLORS[result.authenticityAssessment.badgeColor] || AUTH_BADGE_COLORS.yellow
                 }`}
               >
-                {result.authenticityAssessment.classification}
+                {result.authenticityAssessment.verificationStatus || result.authenticityAssessment.classification}
               </span>
             )}
             <RiskBadge category={result.riskCategory} score={score} />
           </div>
         </div>
+        {(score === null || score === undefined || result.riskCategory === 'Inconclusive') && (
+          <div className="mb-3 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
+            <strong>Verification Incomplete — Insufficient Evidence:</strong> A numeric risk score is withheld instead of showing 0/100 because authoritative catalog or bill evidence was not sufficient to confirm safety or authenticity.
+          </div>
+        )}
         {result.authenticityAssessment?.reason && (
           <div className="text-xs mb-3" style={{ color: 'var(--text-secondary)' }}>
-            <strong>Authenticity Classification:</strong> {result.authenticityAssessment.reason}
+            <strong>Verification Assessment:</strong> {result.authenticityAssessment.reason}
+          </div>
+        )}
+        {result.verificationBreakdown && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3 text-[11px]">
+            {[
+              ['Identifier Validity', result.verificationBreakdown.identifierValidity],
+              ['Item Identification', result.verificationBreakdown.itemIdentification],
+              ['Source Verification', result.verificationBreakdown.sourceVerification],
+              ['Authenticity', result.verificationBreakdown.authenticityAssessment],
+              ['Observed Risk', result.verificationBreakdown.observedRisk],
+              [
+                'Evidence Completeness',
+                `${result.verificationBreakdown.evidenceCompleteness} (${result.verificationBreakdown.evidenceCompletenessPercent ?? 0}%)`,
+              ],
+            ].map(([lbl, val]) => (
+              <div key={lbl} className="p-2 rounded-lg border" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-midnight)' }}>
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>{lbl}</div>
+                <div className="font-semibold truncate mt-0.5" title={String(val)}>{val}</div>
+              </div>
+            ))}
           </div>
         )}
         <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
@@ -324,8 +451,44 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
       </div>
 
       {/* Additional Evidence-Based Verification Cards */}
-      {(result.productDetails || result.ocrExtracted?.hasText || result.qrVerification || result.barcodeVerification || result.manufacturerVerification || result.evidenceMetadata?.length > 0 || result.imageComparison) && (
+      {(result.productDetails || result.utilityBillDetails || result.aiInsights || result.ocrExtracted?.hasText || result.qrVerification || result.barcodeVerification || result.manufacturerVerification || result.evidenceMetadata?.length > 0 || result.imageComparison) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {result.utilityBillDetails && (
+            <div className="p-4 rounded-xl border space-y-2 text-xs md:col-span-2" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-cyan-400 uppercase tracking-wider">Utility Bill Verification &amp; Field Extraction</div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/20 text-cyan-300">
+                  {result.utilityBillDetails.providerKey || result.utilityBillDetails.utilityType}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+                <div><strong>Provider:</strong> {result.utilityBillDetails.providerName}</div>
+                <div><strong>Bill Type:</strong> {result.utilityBillDetails.utilityType}</div>
+                <div><strong>Reference No:</strong> <span className="font-mono">{result.utilityBillDetails.referenceNumber}</span></div>
+                <div><strong>Consumer ID:</strong> <span className="font-mono">{result.utilityBillDetails.consumerNumber}</span></div>
+                <div><strong>Meter No:</strong> <span className="font-mono">{result.utilityBillDetails.meterNumber}</span></div>
+                <div><strong>Billing Month:</strong> {result.utilityBillDetails.billingMonth}</div>
+                <div><strong>Units Consumed:</strong> {result.utilityBillDetails.unitsConsumed}</div>
+                <div><strong>Due Date:</strong> {result.utilityBillDetails.dueDate}</div>
+                <div><strong>Payable Within Due Date:</strong> {result.utilityBillDetails.payableWithinDueDate}</div>
+                <div><strong>Payable After Due Date:</strong> {result.utilityBillDetails.payableAfterDueDate}</div>
+              </div>
+              {result.utilityBillDetails.officialPortal && (
+                <div className="text-[11px]">
+                  <strong>Official Verification Portal:</strong>{' '}
+                  <a href={result.utilityBillDetails.officialPortal} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline">
+                    {result.utilityBillDetails.officialPortal}
+                  </a>
+                </div>
+              )}
+              {result.utilityBillDetails.verificationSummary && (
+                <div className="text-[11px] pt-1 border-t" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                  {result.utilityBillDetails.verificationSummary}
+                </div>
+              )}
+            </div>
+          )}
+
           {result.productDetails && (
             <div className="p-4 rounded-xl border space-y-2 text-xs md:col-span-2" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -390,6 +553,22 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
                     </div>
                   )}
                   <div className="sm:col-span-2 break-all"><strong>Description:</strong> {result.productDetails.description || 'Not available from source'}</div>
+                  {(result.productDetails.authors || result.productDetails.publisher || result.productDetails.isbn13) && (
+                    <div className="sm:col-span-2">
+                      <strong>Book Metadata:</strong>{' '}
+                      {[
+                        result.productDetails.authors && `Author(s): ${result.productDetails.authors}`,
+                        result.productDetails.publisher && `Publisher: ${result.productDetails.publisher}`,
+                        result.productDetails.publishedDate && `Published: ${result.productDetails.publishedDate}`,
+                        result.productDetails.isbn13 && `ISBN-13: ${result.productDetails.isbn13}`,
+                      ].filter(Boolean).join(' • ')}
+                    </div>
+                  )}
+                  {result.productDetails.queryHintMatch && (
+                    <div className="sm:col-span-2 p-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 text-[11px]">
+                      <strong>OCR/Text Query Hint (Unverified Exact Barcode):</strong> {result.productDetails.queryHintMatch.productName} ({result.productDetails.queryHintMatch.brandName}) via {result.productDetails.queryHintMatch.matchedProvider}.
+                    </div>
+                  )}
                   <div><strong>Company Website:</strong> {result.productDetails.officialWebsite || 'Not available from source'}</div>
                   <div><strong>Data Source:</strong> {result.productDetails.matchedProvider || 'None matched'}</div>
                 </div>
@@ -433,6 +612,17 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
                   {result.productDetails.retrievedAt ? ` • Retrieved ${new Date(result.productDetails.retrievedAt).toLocaleString()}` : ''}
                 </div>
               )}
+            </div>
+          )}
+
+          {result.aiInsights && !result.aiInsights.available && (
+            <div className="p-3.5 rounded-xl border text-xs md:col-span-2" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+              <div className="font-bold text-amber-400 uppercase tracking-wider mb-1">
+                Deterministic Rule-Based Assessment Only (Gemini AI {result.aiInsights.status === 'rate_limited' ? 'Rate-Limited' : 'Unavailable'})
+              </div>
+              <div style={{ color: 'var(--text-secondary)' }}>
+                {result.aiInsights.reason || 'Gemini AI explanation did not run; all findings above come strictly from deterministic checks and retrieved public sources.'}
+              </div>
             </div>
           )}
 

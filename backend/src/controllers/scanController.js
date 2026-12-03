@@ -45,6 +45,8 @@ const { analyzeQrEvidence, extractProductIdentifiersFromQr } = require('../servi
 const { analyzeBarcodeIntelligence } = require('../services/barcodeIntelService');
 const { verifyPhysicalBrandAndProduct } = require('../services/brandPhysicalService');
 const { lookupProductFromCode, computeAuthenticityAssessment } = require('../services/productLookupService');
+const { detectUtilityBillFromText } = require('../services/contentClassifierService');
+const { redactUtilityBillForPublicShare } = require('../services/utilityBillService');
 const { lookupManufacturerRecord } = require('../services/brandRegistryService');
 const { generateGeminiProductIntelligence, generateGeminiScanInsight } = require('../services/aiEnrichmentService');
 const { buildExplainableReport, categorizeRiskScore } = require('../services/riskScoringService');
@@ -69,23 +71,26 @@ async function persistScanResult(userId, { scanType, target, normalizedTarget = 
     try {
       const effectiveConsent = externalAiConsent !== false && externalAiConsent !== 'false' && settings?.privacy?.allowExternalAiAnalysis !== false;
       const aiFiles = files.length ? files : report._uploadedFilesForAi || [];
-      report.aiInsights = report.productDetails
-        ? await generateGeminiProductIntelligence({
-            productDetails: report.productDetails,
-            authenticityAssessment: report.authenticityAssessment,
-            ocrText: report.ocrExtracted?.rawText || '',
-            files: aiFiles,
-            userId,
-            externalAiConsent: effectiveConsent,
-          })
-        : await generateGeminiScanInsight({
-            scanType,
-            target,
-            report,
-            files: aiFiles,
-            userId,
-            externalAiConsent: effectiveConsent,
-          });
+      report.aiInsights =
+        report.productDetails || report.utilityBillDetails
+          ? await generateGeminiProductIntelligence({
+              productDetails: report.productDetails || {},
+              authenticityAssessment: report.authenticityAssessment,
+              detectedCategory: report.detectedCategory || null,
+              utilityBillDetails: report.utilityBillDetails || null,
+              ocrText: report.ocrExtracted?.rawText || '',
+              files: aiFiles,
+              userId,
+              externalAiConsent: effectiveConsent,
+            })
+          : await generateGeminiScanInsight({
+              scanType,
+              target,
+              report,
+              files: aiFiles,
+              userId,
+              externalAiConsent: effectiveConsent,
+            });
     } catch {
       report.aiInsights = { available: false, isAiGenerated: false, provider: 'deterministic_only', reason: 'AI enrichment unavailable.' };
     }
@@ -124,6 +129,10 @@ async function persistScanResult(userId, { scanType, target, normalizedTarget = 
     ...(report.barcodeVerification ? { barcodeVerification: report.barcodeVerification } : {}),
     ...(report.manufacturerVerification ? { manufacturerVerification: report.manufacturerVerification } : {}),
     ...(report.productDetails ? { productDetails: report.productDetails } : {}),
+    ...(report.detectedCategory ? { detectedCategory: report.detectedCategory } : {}),
+    ...(report.classification ? { classification: report.classification } : {}),
+    ...(report.utilityBillDetails ? { utilityBillDetails: report.utilityBillDetails } : {}),
+    ...(report.verificationBreakdown ? { verificationBreakdown: report.verificationBreakdown } : {}),
     ...(report.authenticityAssessment ? { authenticityAssessment: report.authenticityAssessment } : {}),
     ...(report.aiInsights ? { aiInsights: report.aiInsights } : {}),
     ...(report.imageComparison ? { imageComparison: report.imageComparison } : {}),
@@ -207,12 +216,19 @@ async function attachEvidenceToReport(report, req, userId) {
 
 function detectUniversalInputType(input = '') {
   const trimmed = String(input).trim();
+  const compactIsbn = trimmed.replace(/[-\s]/g, '');
+  if (detectUtilityBillFromText(trimmed).isUtilityBill) {
+    return { detectedType: 'utility_bill', confidence: 0.92 };
+  }
   if (/^https?:\/\//i.test(trimmed) || (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed) && !trimmed.includes('@'))) {
     if (/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|is\.gd)/i.test(trimmed)) return { detectedType: 'link', confidence: 0.92 };
     if (/(\/product|\/dp\/|\/item\/|daraz\.pk|amazon\.|ebay\.|aliexpress\.)/i.test(trimmed)) return { detectedType: 'product', confidence: 0.85 };
     return { detectedType: 'website', confidence: 0.9 };
   }
   if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return { detectedType: 'breach', confidence: 0.9 };
+  if (/^\d{9}[\dX]$/i.test(compactIsbn)) {
+    return { detectedType: 'barcode', confidence: 0.85 };
+  }
   if (/^\+?\d[\d\s-]{6,16}\d$/.test(trimmed)) {
     const digitsOnly = trimmed.replace(/\D/g, '');
     if ([8, 12, 13, 14].includes(digitsOnly.length) && !trimmed.startsWith('+')) {
@@ -236,36 +252,96 @@ async function universalScan(req, res, next) {
   const files = getRequestFiles(req);
   try {
     const start = Date.now();
-    const { input = '', preferredType, ocrText = '', qrPayload = '', barcode = '' } = req.body;
+    const {
+      input = '',
+      preferredType,
+      preferredCategory = '',
+      formatHint = '',
+      ocrText = '',
+      qrPayload = '',
+      barcode = '',
+    } = req.body;
     const effectiveInput = String(input || qrPayload || barcode || ocrText || (files[0]?.originalname || '')).trim();
     if (!effectiveInput && !files.length) {
       throw new AppError('Input, file, screenshot, QR code, or barcode is required for Universal AI Scanner.', 400, 'VALIDATION_ERROR');
     }
 
-    const detection = preferredType ? { detectedType: preferredType, confidence: 1 } : detectUniversalInputType(effectiveInput);
+    const detection = preferredType ? { detectedType: preferredType, confidence: 1 } : detectUniversalInputType(ocrText || effectiveInput);
     let report;
     const type = detection.detectedType;
 
     if (qrPayload || (preferredType === 'qr' && effectiveInput)) {
       const qrInput = qrPayload || effectiveInput;
-      const lookup = await lookupProductFromCode({ code: qrInput, kind: 'qr' }, req.user._id);
-      report = await analyzeQrEvidence({ decodedPayload: qrInput, productContext: Boolean(lookup.extractedIdentifiers?.gtin) }, req.user._id);
+      const lookup = await lookupProductFromCode(
+        { code: qrInput, formatHint, ocrText, preferredCategory, kind: 'qr' },
+        req.user._id
+      );
+      report = await analyzeQrEvidence(
+        { decodedPayload: qrInput, productContext: Boolean(lookup.extractedIdentifiers?.gtin) },
+        req.user._id
+      );
       report.qrVerification = report.rawDetails;
+      report.detectedCategory = lookup.detectedCategory;
+      report.classification = lookup.classification;
+      report.authenticityAssessment = lookup.authenticityAssessment;
+      report.verificationBreakdown = lookup.verificationBreakdown;
       report.manufacturerVerification = lookup.manufacturerVerification;
-      if (lookup.productDetails?.found) report.productDetails = lookup.productDetails;
-    } else if (barcode || (preferredType === 'barcode' && effectiveInput)) {
+      if (lookup.utilityBillDetails) report.utilityBillDetails = lookup.utilityBillDetails;
+      if (lookup.productDetails?.found || lookup.productDetails) report.productDetails = lookup.productDetails;
+    } else if (barcode || preferredType === 'barcode' || preferredType === 'utility_bill' || type === 'utility_bill' || type === 'barcode') {
       const bcInput = barcode || effectiveInput;
-      const lookup = await lookupProductFromCode({ code: bcInput, kind: 'barcode' }, req.user._id);
-      const bc = await analyzeBarcodeIntelligence({ barcode: bcInput }, req.user._id);
+      const effectiveCategoryPref =
+        preferredCategory || (preferredType === 'utility_bill' || type === 'utility_bill' ? 'utility_bill_pk' : '');
+      const lookup = await lookupProductFromCode(
+        {
+          code: bcInput,
+          formatHint,
+          ocrText,
+          preferredCategory: effectiveCategoryPref,
+          kind: barcode || preferredType === 'barcode' || type === 'barcode' ? 'barcode' : 'auto',
+        },
+        req.user._id
+      );
+      const bc =
+        lookup.identifierValidation || lookup.barcodeFactors?.length
+          ? await analyzeBarcodeIntelligence({ barcode: bcInput, formatHint }, req.user._id)
+          : null;
+      const billFactors = lookup.utilityBillDetails?.factors || [];
+      const mergedFactors = [...(bc?.factors || []), ...billFactors];
+      const maxWeight = mergedFactors.reduce((acc, f) => Math.max(acc, Number(f.weight) || 0), 0);
+      const isUtilityConfirmed =
+        lookup.detectedCategory === 'utility_bill_pk' && (lookup.utilityBillDetails?.extractedFieldsCount || 0) >= 3;
+      const isInconclusive = !bc?.registry?.found && !isUtilityConfirmed && maxWeight < 35;
+
       report = buildExplainableReport({
-        factors: bc.factors,
-        inconclusive: !bc.registry && bc.validation.valid,
-        detectionMethods: ['barcode_intelligence', 'product_database_lookup'],
-        dataSources: bc.registry ? ['barcode_registry'] : ['local_barcode_validator'],
-        rawDetails: bc,
+        factors: mergedFactors,
+        inconclusive: isInconclusive,
+        detectionMethods: [
+          ...(bc ? ['barcode_intelligence'] : []),
+          'content_classification',
+          'product_database_lookup',
+          ...(lookup.utilityBillDetails ? ['pakistan_utility_bill_analyzer'] : []),
+        ],
+        dataSources: [
+          ...(bc ? ['local_barcode_validator'] : []),
+          ...(bc?.registry?.found ? [bc.registry.matchedProvider || 'barcode_registry'] : []),
+          ...(lookup.utilityBillDetails?.providerKey ? [`utility_bill_${lookup.utilityBillDetails.providerKey.toLowerCase()}`] : []),
+        ],
+        limitations: lookup.limitations,
+        rawDetails: {
+          ...(bc || {}),
+          detectedCategory: lookup.detectedCategory,
+          classification: lookup.classification,
+          utilityBillDetails: lookup.utilityBillDetails || undefined,
+        },
       });
-      report.barcodeVerification = bc;
+      if (bc) report.barcodeVerification = bc;
+      report.detectedCategory = lookup.detectedCategory;
+      report.classification = lookup.classification;
+      if (lookup.utilityBillDetails) report.utilityBillDetails = lookup.utilityBillDetails;
       report.productDetails = lookup.productDetails;
+      report.authenticityAssessment = lookup.authenticityAssessment;
+      report.verificationBreakdown = lookup.verificationBreakdown;
       report.manufacturerVerification = lookup.manufacturerVerification;
     } else if (preferredType === 'payment') {
       report = await analyzePaymentSafety({ paymentUrl: /^https?:\/\//i.test(effectiveInput) ? effectiveInput : '', instructionText: ocrText || effectiveInput }, req.user._id);
@@ -319,8 +395,10 @@ async function universalScan(req, res, next) {
       report = await analyzeDataBreach({ email: effectiveInput }, req.user._id);
     } else if (type === 'product') {
       const isUrl = /^https?:\/\//i.test(effectiveInput) || (effectiveInput.includes('.') && !effectiveInput.includes(' '));
-      const isBarcode = /^\d{8,14}$/.test(effectiveInput);
-      const lookup = isBarcode ? await lookupProductFromCode({ code: effectiveInput, kind: 'barcode' }, req.user._id) : null;
+      const isBarcode = /^\d{8,14}$|^\d{9}[\dX]$/i.test(effectiveInput.replace(/[-\s]/g, ''));
+      const lookup = isBarcode
+        ? await lookupProductFromCode({ code: effectiveInput, formatHint, ocrText, preferredCategory, kind: 'barcode' }, req.user._id)
+        : null;
       report = await verifyProduct(
         {
           productUrl: isUrl ? effectiveInput : '',
@@ -330,8 +408,19 @@ async function universalScan(req, res, next) {
         },
         req.user._id
       );
-      if (lookup?.productDetails) report.productDetails = lookup.productDetails;
-      if (lookup?.manufacturerVerification) report.manufacturerVerification = lookup.manufacturerVerification;
+      if (lookup) {
+        report.detectedCategory = lookup.detectedCategory;
+        report.classification = lookup.classification;
+        if (lookup.utilityBillDetails) report.utilityBillDetails = lookup.utilityBillDetails;
+        if (lookup.productDetails) report.productDetails = lookup.productDetails;
+        if (lookup.authenticityAssessment) report.authenticityAssessment = lookup.authenticityAssessment;
+        if (lookup.verificationBreakdown) report.verificationBreakdown = lookup.verificationBreakdown;
+        if (lookup.manufacturerVerification) report.manufacturerVerification = lookup.manufacturerVerification;
+        if (isBarcode && !lookup.productDetails?.found && (report.overallRiskScore === 0 || report.overallRiskScore === null)) {
+          report.overallRiskScore = null;
+          report.riskCategory = 'Inconclusive';
+        }
+      }
     } else if (type === 'investment') {
       report = await analyzeInvestmentScam({ pitchText: effectiveInput }, req.user._id);
     } else if (type === 'job') {
@@ -342,10 +431,20 @@ async function universalScan(req, res, next) {
 
     report = await attachEvidenceToReport(report, req, req.user._id);
 
+    const isSensitiveDoc = ['utility_bill_pk', 'document_ticket'].includes(report.detectedCategory) || type === 'document' || type === 'utility_bill';
+    const rawConsent = req.body.externalAiConsent;
+    const effectiveAiConsent =
+      rawConsent === 'true' || rawConsent === true
+        ? true
+        : rawConsent === 'false' || rawConsent === false
+          ? false
+          : !isSensitiveDoc;
+
     const { scan, result } = await persistScanResult(req.user._id, {
       scanType: 'universal',
       target: effectiveInput || files[0]?.originalname || 'Evidence Upload',
       durationMs: Date.now() - start,
+      externalAiConsent: effectiveAiConsent,
       report: {
         ...report,
         rawDetails: { ...report.rawDetails, detectedInputType: type, detectionConfidence: detection.confidence },
@@ -927,18 +1026,23 @@ async function scanQr(req, res, next) {
       req.user._id
     );
     report.qrVerification = report.rawDetails;
-    if (report.rawDetails?.extractedIdentifiers?.gtin || claimedBrand || report.rawDetails?.qrContentType === 'gs1_digital_link') {
-      const lookup = await lookupProductFromCode(
-        {
-          code: report.rawDetails?.extractedIdentifiers?.gtin || decodedPayload,
-          claimedBrand: claimedBrand || report.rawDetails?.extractedIdentifiers?.brandHint || '',
-          kind: report.rawDetails?.extractedIdentifiers?.gtin ? 'barcode' : 'qr',
-        },
-        req.user._id
-      );
-      if (lookup.productDetails?.found) report.productDetails = lookup.productDetails;
-      report.manufacturerVerification = lookup.manufacturerVerification;
-    }
+    const lookup = await lookupProductFromCode(
+      {
+        code: report.rawDetails?.extractedIdentifiers?.gtin || decodedPayload,
+        claimedBrand: claimedBrand || report.rawDetails?.extractedIdentifiers?.brandHint || '',
+        ocrText: req.body.ocrText || '',
+        preferredCategory: req.body.preferredCategory || '',
+        kind: report.rawDetails?.extractedIdentifiers?.gtin ? 'barcode' : 'qr',
+      },
+      req.user._id
+    );
+    report.detectedCategory = lookup.detectedCategory;
+    report.classification = lookup.classification;
+    if (lookup.utilityBillDetails) report.utilityBillDetails = lookup.utilityBillDetails;
+    if (lookup.productDetails?.found || lookup.productDetails) report.productDetails = lookup.productDetails;
+    if (lookup.authenticityAssessment) report.authenticityAssessment = lookup.authenticityAssessment;
+    if (lookup.verificationBreakdown) report.verificationBreakdown = lookup.verificationBreakdown;
+    report.manufacturerVerification = lookup.manufacturerVerification;
     report = await attachEvidenceToReport(report, req, req.user._id);
     const { scan, result } = await persistScanResult(req.user._id, {
       scanType: 'qr',
@@ -959,7 +1063,16 @@ async function scanBarcode(req, res, next) {
   const files = getRequestFiles(req);
   try {
     const start = Date.now();
-    const { barcode, formatHint = '', claimedBrand = '', claimedModel = '', skipDuplicateWithinSeconds = 0, forceRescan = false } = req.body;
+    const {
+      barcode,
+      formatHint = '',
+      claimedBrand = '',
+      claimedModel = '',
+      ocrText = '',
+      preferredCategory = '',
+      skipDuplicateWithinSeconds = 0,
+      forceRescan = false,
+    } = req.body;
     if (!barcode) throw new AppError('Barcode identifier is required.', 400, 'VALIDATION_ERROR');
 
     const normalizedInput = String(barcode).trim();
@@ -986,31 +1099,68 @@ async function scanBarcode(req, res, next) {
     }
 
     const lookup = await lookupProductFromCode(
-      { code: barcode, formatHint, claimedBrand, claimedModel, kind: 'barcode' },
+      { code: barcode, formatHint, claimedBrand, claimedModel, ocrText, preferredCategory, kind: 'barcode' },
       req.user._id
     );
     const bc = await analyzeBarcodeIntelligence({ barcode, formatHint, claimedBrand, claimedModel }, req.user._id);
+    const billFactors = lookup.utilityBillDetails?.factors || [];
+    const mergedFactors = [...bc.factors, ...billFactors];
+    const maxWeight = mergedFactors.reduce((acc, f) => Math.max(acc, Number(f.weight) || 0), 0);
+    const isUtilityConfirmed =
+      lookup.detectedCategory === 'utility_bill_pk' && (lookup.utilityBillDetails?.extractedFieldsCount || 0) >= 3;
+    const isInconclusive = !bc.registry?.found && !isUtilityConfirmed && maxWeight < 35;
+
     let report = buildExplainableReport({
-      factors: bc.factors,
-      inconclusive: bc.validation.valid && !bc.registry,
-      detectionMethods: ['barcode_format_and_checksum', 'product_database_lookup', 'manufacturer_reference_lookup'],
-      dataSources: ['local_barcode_validator', ...(bc.registry?.found ? [bc.registry.matchedProvider || 'barcode_registry'] : [])],
+      factors: mergedFactors,
+      inconclusive: isInconclusive,
+      detectionMethods: [
+        'barcode_format_and_checksum',
+        'content_classification',
+        'product_database_lookup',
+        'manufacturer_reference_lookup',
+        ...(lookup.utilityBillDetails ? ['pakistan_utility_bill_analyzer'] : []),
+      ],
+      dataSources: [
+        'local_barcode_validator',
+        ...(bc.registry?.found ? [bc.registry.matchedProvider || 'barcode_registry'] : []),
+        ...(lookup.utilityBillDetails?.providerKey ? [`utility_bill_${lookup.utilityBillDetails.providerKey.toLowerCase()}`] : []),
+      ],
       limitations: [
         'Valid barcode checksums or catalog entries never prove product originality, and GS1 prefixes do not prove manufacturing country.',
         ...(bc.registryReason ? [`Barcode Registry: ${bc.registryReason}`] : []),
+        ...(lookup.limitations || []),
       ],
       providerStatuses: { barcodeRegistry: bc.registryStatus },
-      rawDetails: bc,
+      rawDetails: {
+        ...bc,
+        detectedCategory: lookup.detectedCategory,
+        classification: lookup.classification,
+        utilityBillDetails: lookup.utilityBillDetails || undefined,
+      },
     });
     report.barcodeVerification = bc;
+    report.detectedCategory = lookup.detectedCategory;
+    report.classification = lookup.classification;
+    if (lookup.utilityBillDetails) report.utilityBillDetails = lookup.utilityBillDetails;
     report.productDetails = lookup.productDetails;
+    report.authenticityAssessment = lookup.authenticityAssessment;
+    report.verificationBreakdown = lookup.verificationBreakdown;
     report.manufacturerVerification = lookup.manufacturerVerification;
     report = await attachEvidenceToReport(report, req, req.user._id);
+    const isSensitiveDoc = ['utility_bill_pk', 'document_ticket'].includes(report.detectedCategory);
+    const rawConsent = req.body.externalAiConsent;
+    const effectiveAiConsent =
+      rawConsent === 'true' || rawConsent === true
+        ? true
+        : rawConsent === 'false' || rawConsent === false
+          ? false
+          : !isSensitiveDoc;
     const { scan, result } = await persistScanResult(req.user._id, {
       scanType: 'product',
       target: `Barcode: ${barcode}`,
       normalizedTarget: bc.validation.normalizedCode || barcode,
       durationMs: Date.now() - start,
+      externalAiConsent: effectiveAiConsent,
       report,
     });
     return sendSuccess(res, { message: 'Barcode intelligence scan completed.', data: { scan, result } });
@@ -1023,9 +1173,9 @@ async function scanBarcode(req, res, next) {
 
 async function lookupProduct(req, res, next) {
   try {
-    const { code, formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto' } = req.body;
-    if (!code) throw new AppError('Barcode or QR payload "code" is required.', 400, 'VALIDATION_ERROR');
-    const lookup = await lookupProductFromCode({ code, formatHint, claimedBrand, claimedModel, kind }, req.user._id);
+    const { code = '', formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto', ocrText = '', preferredCategory = '' } = req.body;
+    if (!code && !ocrText) throw new AppError('Barcode, QR payload "code", or "ocrText" is required.', 400, 'VALIDATION_ERROR');
+    const lookup = await lookupProductFromCode({ code, formatHint, claimedBrand, claimedModel, kind, ocrText, preferredCategory }, req.user._id);
     return sendSuccess(res, { message: 'Product lookup completed.', data: lookup });
   } catch (err) {
     return next(err);
@@ -1214,6 +1364,22 @@ async function getSharedScan(req, res, next) {
     const scan = await Scan.findOne({ shareTokenHash: sha256(token) }).lean();
     if (!scan) throw new AppError('Shared report not found or link expired.', 404, 'NOT_FOUND');
     const result = await ScanResult.findOne({ scanId: scan._id }).lean();
+    const safeResult = result ? { ...result } : null;
+    if (safeResult?.utilityBillDetails) {
+      safeResult.utilityBillDetails = redactUtilityBillForPublicShare(safeResult.utilityBillDetails);
+    }
+    if (safeResult?.rawDetails?.utilityBillDetails) {
+      safeResult.rawDetails = {
+        ...safeResult.rawDetails,
+        utilityBillDetails: redactUtilityBillForPublicShare(safeResult.rawDetails.utilityBillDetails),
+      };
+    }
+    if (safeResult?.ocrExtracted?.rawText && safeResult?.utilityBillDetails) {
+      safeResult.ocrExtracted = {
+        ...safeResult.ocrExtracted,
+        rawText: '[Redacted bill OCR excerpt in public view — sensitive account/reference numbers hidden]',
+      };
+    }
     return sendSuccess(res, {
       message: 'Shared report retrieved.',
       data: {
@@ -1221,13 +1387,13 @@ async function getSharedScan(req, res, next) {
         tagline: 'Detect. Verify. Protect.',
         scan: {
           scanType: scan.scanType,
-          target: scan.target,
+          target: safeResult?.utilityBillDetails ? `Utility Bill (${safeResult.utilityBillDetails.providerKey || 'Redacted'})` : scan.target,
           riskScore: scan.riskScore,
           riskCategory: scan.riskCategory,
           summary: scan.summary,
           createdAt: scan.createdAt,
         },
-        result,
+        result: safeResult,
       },
     });
   } catch (err) {
@@ -1247,15 +1413,43 @@ async function exportReport(req, res, next) {
 
     if (format === 'csv') {
       const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-      const header = ['Platform', 'ScanID', 'Type', 'Target', 'RiskScore', 'RiskCategory', 'FactorCode', 'FactorTitle', 'Severity', 'Evidence', 'Timestamp'].join(',');
+      const header = [
+        'Platform',
+        'ScanID',
+        'Type',
+        'DetectedCategory',
+        'Target',
+        'RiskScore',
+        'RiskCategory',
+        'VerificationStatus',
+        'EvidenceCompleteness',
+        'ProductName',
+        'BrandName',
+        'MatchedProvider',
+        'UtilityProvider',
+        'BillingMonth',
+        'FactorCode',
+        'FactorTitle',
+        'Severity',
+        'Evidence',
+        'Timestamp',
+      ].join(',');
       const rows = (result?.riskFactors?.length ? result.riskFactors : [{ code: 'NONE', title: 'No Risk Factors', severity: 'info', evidence: 'N/A' }]).map((f) =>
         [
           'AI Website Detector',
           scan._id,
           scan.scanType,
+          result?.detectedCategory || 'general',
           scan.target,
           scan.riskScore ?? 'Inconclusive',
           scan.riskCategory,
+          result?.authenticityAssessment?.verificationStatus || result?.authenticityAssessment?.classification || 'N/A',
+          result?.verificationBreakdown?.evidenceCompleteness || 'N/A',
+          result?.productDetails?.productName || 'Not Available',
+          result?.productDetails?.brandName || 'Not Available',
+          result?.productDetails?.matchedProvider || 'Not Available',
+          result?.utilityBillDetails?.providerName || 'Not Available',
+          result?.utilityBillDetails?.billingMonth || 'Not Available',
           f.code,
           f.title,
           f.severity,

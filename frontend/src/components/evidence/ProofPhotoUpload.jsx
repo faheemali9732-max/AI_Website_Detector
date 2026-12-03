@@ -13,7 +13,7 @@ import {
   Loader2,
   Image as ImageIcon,
 } from 'lucide-react';
-import { extractTextWithOcr } from '../../utils/ocrProcessor';
+import { computeFileSha256Hex, extractTextWithOcr } from '../../utils/ocrProcessor';
 import { decodeBarcodeOrQrFromImage } from '../../utils/codeDecoder';
 
 const DEFAULT_CATEGORIES = [
@@ -56,6 +56,7 @@ export default function ProofPhotoUpload({
   onCodeDecoded,
   autoDecodeOnUpload = false,
   autoOcrOnCapture = false,
+  autoOcrOnUpload = false,
 }) {
   const fileInputRef = useRef(null);
   const replaceIdxRef = useRef(null);
@@ -93,8 +94,33 @@ export default function ProofPhotoUpload({
 
   useEffect(() => () => stopCamera(), []);
 
-  const runPostAddAutomation = async (newItems, { fromCapture = false } = {}) => {
+  const runPostAddAutomation = async (newItems, { fromCapture = false, baseFiles = [] } = {}) => {
+    const knownHashes = new Set(baseFiles.map((x) => x.fileHash).filter(Boolean));
+    for (const prev of baseFiles) {
+      if (!prev.fileHash && prev.file) {
+        const h = await computeFileSha256Hex(prev.file);
+        if (h) {
+          prev.fileHash = h;
+          knownHashes.add(h);
+        }
+      }
+    }
+
+    const dedupRemovedIds = new Set();
     for (const item of newItems) {
+      if (item.file && !item.fileHash) {
+        const h = await computeFileSha256Hex(item.file);
+        if (h && knownHashes.has(h)) {
+          dedupRemovedIds.add(item.id);
+          toast(`Duplicate image "${item.file.name}" suppressed (identical file content).`, { icon: 'ℹ️' });
+          continue;
+        }
+        if (h) {
+          item.fileHash = h;
+          knownHashes.add(h);
+        }
+      }
+
       if (enableCodeDecode && autoDecodeOnUpload && item.previewUrl && item.file) {
         const res = await decodeBarcodeOrQrFromImage(item.file);
         if (res.ok) {
@@ -102,7 +128,8 @@ export default function ProofPhotoUpload({
           toast.success(`Auto-decoded (${res.format}): ${res.text.slice(0, 40)}`);
         }
       }
-      if (enableOcr && autoOcrOnCapture && fromCapture && item.previewUrl && item.file) {
+      const shouldRunOcr = enableOcr && item.previewUrl && item.file && ((autoOcrOnCapture && fromCapture) || (autoOcrOnUpload && !fromCapture));
+      if (shouldRunOcr) {
         setOcrLoading(true);
         setOcrProgress(0);
         const ocrRes = await extractTextWithOcr(item.file, { lang: ocrLang, onProgress: setOcrProgress });
@@ -111,9 +138,17 @@ export default function ProofPhotoUpload({
           const nextText = ocrText ? `${ocrText}\n\n${ocrRes.text}` : ocrRes.text;
           onOcrTextChange?.(nextText);
           onEntitiesExtracted?.(ocrRes.entities, ocrRes.text);
-          toast.success('Captured frame OCR extracted — fields auto-populated for review.');
+          toast.success(
+            fromCapture
+              ? 'Captured frame OCR extracted — fields auto-populated for review.'
+              : 'Image OCR extracted — text & bill/product fields populated.'
+          );
         }
       }
+    }
+    if (dedupRemovedIds.size > 0) {
+      const cleaned = [...baseFiles, ...newItems].filter((x) => !dedupRemovedIds.has(x.id));
+      onChange(cleaned);
     }
   };
 
@@ -122,6 +157,7 @@ export default function ProofPhotoUpload({
     const list = Array.from(incomingList || []);
     if (!list.length) return;
 
+    const existingSigs = new Set(files.map((item) => item.fileSig).filter(Boolean));
     const accepted = [];
     for (const f of list) {
       const isAllowedImg = ALLOWED_IMAGE_MIME.has(f.type);
@@ -134,9 +170,16 @@ export default function ProofPhotoUpload({
         setUploadError(`"${f.name}" exceeds maximum size of ${maxSizeMb} MB.`);
         continue;
       }
+      const fileSig = `${f.name}:${f.size}:${f.lastModified}`;
+      if (replaceIdxRef.current === null && existingSigs.has(fileSig)) {
+        toast(`Duplicate image "${f.name}" suppressed (already attached).`, { icon: 'ℹ️' });
+        continue;
+      }
+      existingSigs.add(fileSig);
       accepted.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         file: f,
+        fileSig,
         previewUrl: isAllowedImg ? URL.createObjectURL(f) : null,
         category: allowedCategories[0] || 'Supporting document',
         sizeLabel: formatBytes(f.size),
@@ -152,7 +195,7 @@ export default function ProofPhotoUpload({
       if (next[idx]?.previewUrl) URL.revokeObjectURL(next[idx].previewUrl);
       next[idx] = accepted[0];
       onChange(next);
-      runPostAddAutomation([accepted[0]], opts);
+      runPostAddAutomation([accepted[0]], { ...opts, baseFiles: next.filter((x) => x.id !== accepted[0].id) });
       return;
     }
 
@@ -161,7 +204,7 @@ export default function ProofPhotoUpload({
       toast(`Maximum ${maxFiles} evidence files allowed.`, { icon: 'ℹ️' });
     }
     onChange(combined);
-    runPostAddAutomation(accepted, opts);
+    runPostAddAutomation(accepted, { ...opts, baseFiles: files });
   };
 
   const handleRemove = (idx) => {

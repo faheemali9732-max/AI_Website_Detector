@@ -2,7 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const createApp = require('../src/app');
-const { CaptchaChallenge, OTPVerification, User } = require('../src/models');
+const { OTPVerification, User } = require('../src/models');
 
 let mongod;
 let app;
@@ -26,24 +26,8 @@ beforeEach(async () => {
   }
 });
 
-async function getValidCaptchaAnswer(challengeId) {
-  // Retrieve accessible prompt or test directly by creating known answer
-  const doc = await CaptchaChallenge.findOne({ challengeId }).select('+accessibleAnswerHash');
-  const { sha256 } = require('../src/security/cryptoUtils');
-  for (let ans = 12; ans <= 60; ans += 1) {
-    if (sha256(`${challengeId}:${ans}`) === doc.accessibleAnswerHash) {
-      return String(ans);
-    }
-  }
-  throw new Error('Could not solve test accessible prompt');
-}
-
 describe('Phase 2 Authentication & Security Flows', () => {
-  it('completes full registration -> CAPTCHA -> OTP -> login -> refresh -> me -> logout', async () => {
-    const captchaRes = await request(app).get('/api/v1/auth/captcha').expect(200);
-    const { challengeId } = captchaRes.body.data;
-    const answer = await getValidCaptchaAnswer(challengeId);
-
+  it('completes full registration -> OTP -> login -> refresh -> me -> logout', async () => {
     const regRes = await request(app)
       .post('/api/v1/auth/register')
       .send({
@@ -53,8 +37,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
         identifier: 'ayesha@example.com',
         password: 'StrongPass@2026!',
         confirmPassword: 'StrongPass@2026!',
-        captchaId: challengeId,
-        captchaAnswer: answer,
         acceptTerms: true,
       })
       .expect(201);
@@ -62,22 +44,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
     expect(regRes.body.data.requiresOtpVerification).toBe(true);
     const devOtp = regRes.body.data.devOtpPreview;
     expect(devOtp).toMatch(/^\d{6}$/);
-
-    // Verify CAPTCHA reuse is blocked
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        firstName: 'Bob',
-        lastName: 'Ali',
-        authMethod: 'email',
-        identifier: 'bob@example.com',
-        password: 'StrongPass@2026!',
-        confirmPassword: 'StrongPass@2026!',
-        captchaId: challengeId,
-        captchaAnswer: answer,
-        acceptTerms: true,
-      })
-      .expect(400);
 
     // Reject incorrect OTP
     const badOtpRes = await request(app)
@@ -93,8 +59,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
       .expect(200);
 
     // Prevent duplicate verified account
-    const cap2 = await request(app).get('/api/v1/auth/captcha').expect(200);
-    const ans2 = await getValidCaptchaAnswer(cap2.body.data.challengeId);
     const dupRes = await request(app)
       .post('/api/v1/auth/register')
       .send({
@@ -104,8 +68,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
         identifier: 'AYESHA@example.com',
         password: 'StrongPass@2026!',
         confirmPassword: 'StrongPass@2026!',
-        captchaId: cap2.body.data.challengeId,
-        captchaAnswer: ans2,
         acceptTerms: true,
       })
       .expect(409);
@@ -146,9 +108,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
   });
 
   it('handles expired OTP and password recovery flow', async () => {
-    const cap = await request(app).get('/api/v1/auth/captcha').expect(200);
-    const ans = await getValidCaptchaAnswer(cap.body.data.challengeId);
-
     const reg = await request(app)
       .post('/api/v1/auth/register')
       .send({
@@ -158,8 +117,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
         identifier: 'bilal@example.com',
         password: 'StrongPass@2026!',
         confirmPassword: 'StrongPass@2026!',
-        captchaId: cap.body.data.challengeId,
-        captchaAnswer: ans,
         acceptTerms: true,
       })
       .expect(201);
@@ -201,5 +158,46 @@ describe('Phase 2 Authentication & Security Flows', () => {
       .post('/api/v1/auth/login')
       .send({ identifier: 'bilal@example.com', password: 'NewStrongPass@2026!' })
       .expect(200);
+  });
+
+  it('rejects phone number authentication while isolating test SMTP delivery', async () => {
+    const phoneReg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        firstName: 'Phone',
+        lastName: 'Blocked',
+        authMethod: 'phone',
+        identifier: '3001234567',
+        password: 'StrongPass@2026!',
+        confirmPassword: 'StrongPass@2026!',
+        acceptTerms: true,
+      });
+    expect(phoneReg.status).toBe(400);
+
+    const phoneLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ identifier: '+923001234567', password: 'StrongPass@2026!' });
+    expect(phoneLogin.status).toBe(400);
+
+    const phoneRecovery = await request(app)
+      .post('/api/v1/auth/forgot-password')
+      .send({ identifier: '+923001234567' });
+    expect(phoneRecovery.status).toBe(400);
+
+    const emailReg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({
+        firstName: 'Test',
+        lastName: 'Isolated',
+        identifier: 'isolated@example.com',
+        password: 'StrongPass@2026!',
+        confirmPassword: 'StrongPass@2026!',
+        acceptTerms: true,
+      })
+      .expect(201);
+    expect(emailReg.body.data.channel).toBe('email');
+    expect(emailReg.body.data.sent).toBe(false);
+    expect(emailReg.body.data.deliveryStatus).toBe('provider_unavailable');
+    expect(emailReg.body.data.devOtpPreview).toMatch(/^\d{6}$/);
   });
 });

@@ -6,11 +6,13 @@ import { executeScan, lookupProductByCode, clearScanState } from '../../redux/sl
 import ScanResultPanel from '../../components/common/ScanResultPanel';
 import ProofPhotoUpload from '../../components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerModal';
+import { extractTextWithOcr } from '../../utils/ocrProcessor';
 
 const SCAN_OPTIONS = [
   { value: '', label: 'Auto-Detect Input Type (Recommended)' },
   { value: 'qr', label: 'QR Code / GS1 Digital Link' },
-  { value: 'barcode', label: 'Product Barcode / GTIN Lookup' },
+  { value: 'barcode', label: 'Product Barcode / GTIN / ISBN Lookup' },
+  { value: 'utility_bill', label: 'Utility Bill (Pakistan / General)' },
   { value: 'website', label: 'Website / Domain' },
   { value: 'link', label: 'Shortened / Suspicious Link' },
   { value: 'product', label: 'Product Authenticity & Photo Evidence' },
@@ -34,6 +36,8 @@ export default function UniversalScannerPage() {
 
   const [input, setInput] = useState('');
   const [preferredType, setPreferredType] = useState('');
+  const [preferredCategory, setPreferredCategory] = useState('');
+  const [formatHint, setFormatHint] = useState('');
   const [qrPayload, setQrPayload] = useState('');
   const [barcode, setBarcode] = useState('');
   const [evidenceFiles, setEvidenceFiles] = useState([]);
@@ -46,26 +50,38 @@ export default function UniversalScannerPage() {
   }, [dispatch]);
 
   const dispatchUniversal = useCallback(
-    ({ inputVal = input, prefVal = preferredType, qrVal = qrPayload, bcVal = barcode, ocrVal = ocrText, filesVal = evidenceFiles } = {}) => {
+    ({
+      inputVal = input,
+      prefVal = preferredType,
+      prefCat = preferredCategory,
+      fmtVal = formatHint,
+      qrVal = qrPayload,
+      bcVal = barcode,
+      ocrVal = ocrText,
+      filesVal = evidenceFiles,
+    } = {}) => {
       if (filesVal.length > 0) {
         const fd = new FormData();
         if (inputVal.trim()) fd.append('input', inputVal.trim());
         if (prefVal) fd.append('preferredType', prefVal);
+        if (prefCat) fd.append('preferredCategory', prefCat);
+        if (fmtVal) fd.append('formatHint', fmtVal);
         if (qrVal.trim()) fd.append('qrPayload', qrVal.trim());
         if (bcVal.trim()) fd.append('barcode', bcVal.trim());
         if (ocrVal.trim()) fd.append('ocrText', ocrVal.trim());
         fd.append('evidenceCategories', JSON.stringify(filesVal.map((x) => x.category)));
         filesVal.forEach((x) => fd.append('evidenceFiles', x.file));
-        dispatch(executeScan({ endpoint: '/scans/universal', payload: fd, isFormData: true }));
-        return;
+        return dispatch(executeScan({ endpoint: '/scans/universal', payload: fd, isFormData: true }));
       }
 
-      dispatch(
+      return dispatch(
         executeScan({
           endpoint: '/scans/universal',
           payload: {
             input: inputVal.trim(),
             preferredType: prefVal || undefined,
+            preferredCategory: prefCat || undefined,
+            formatHint: fmtVal || undefined,
             qrPayload: qrVal.trim() || undefined,
             barcode: bcVal.trim() || undefined,
             ocrText: ocrVal.trim() || undefined,
@@ -73,7 +89,7 @@ export default function UniversalScannerPage() {
         })
       );
     },
-    [barcode, dispatch, evidenceFiles, input, ocrText, preferredType, qrPayload]
+    [barcode, dispatch, evidenceFiles, formatHint, input, ocrText, preferredCategory, preferredType, qrPayload]
   );
 
   const runScan = (e) => {
@@ -86,30 +102,48 @@ export default function UniversalScannerPage() {
   };
 
   const handleDecodedCode = async (res) => {
-    const isPayment = /^(upi:|bitcoin:|ethereum:|pay:|raast:|iban:)/i.test(res.text);
-    const isBarcode = (/^\d{8,14}$/.test(res.text) || /EAN|UPC|CODE_128|CODE_39|ITF/i.test(res.format)) && !isPayment;
+    const cleanedText = String(res.text || '').trim();
+    const isPayment = /^(upi:|bitcoin:|ethereum:|pay:|raast:|iban:|000201)/i.test(cleanedText);
+    const isIsbn10 = /^\d{9}[\dX]$/i.test(cleanedText.replace(/[-\s]/g, ''));
+    const isBarcode =
+      (/^\d{8,14}$/.test(cleanedText) || isIsbn10 || /EAN|UPC|CODE_128|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res.format)) &&
+      !isPayment;
 
     if (isPayment) {
-      setQrPayload(res.text);
+      setQrPayload(cleanedText);
       setPreferredType('payment');
       toast.success('Payment QR detected — running Payment Safety analysis...');
-      dispatchUniversal({ prefVal: 'payment', qrVal: res.text, bcVal: '' });
-      return;
+      const act = await dispatchUniversal({ prefVal: 'payment', qrVal: cleanedText, bcVal: '' });
+      return { ok: executeScan.fulfilled.match(act), status: executeScan.fulfilled.match(act) ? '200 OK (Payment scan)' : (act.payload || 'Error') };
     }
 
     if (isBarcode) {
-      setBarcode(res.text);
+      setBarcode(cleanedText);
+      setFormatHint(res.format || '');
       setPreferredType('barcode');
-      toast.success(`Barcode (${res.format}) decoded — retrieving product & analyzing...`);
-      await dispatch(lookupProductByCode({ code: res.text, formatHint: res.format, kind: 'barcode' }));
-      dispatchUniversal({ prefVal: 'barcode', bcVal: res.text, qrVal: '' });
-      return;
+      toast.success(`Barcode (${res.format}) decoded — retrieving catalog & classifying...`);
+      const lookupAct = await dispatch(
+        lookupProductByCode({ code: cleanedText, formatHint: res.format, ocrText, preferredCategory, kind: 'barcode' })
+      );
+      let nextOcr = ocrText;
+      const isAmbiguous = /EAN_8|CODE_128|CODE_93|CODE_39|ITF|PDF_417|DATA_MATRIX/.test(res.format || '') || cleanedText.length <= 8;
+      if (res.capturedFile && !nextOcr.trim() && (!lookupAct.payload?.productDetails?.found || isAmbiguous)) {
+        const ocrRes = await extractTextWithOcr(res.capturedFile, { lang: 'eng' });
+        if (ocrRes.ok && ocrRes.text) {
+          nextOcr = ocrRes.text;
+          setOcrText(ocrRes.text);
+          toast.success('Extracted label/bill context from live camera frame.');
+        }
+      }
+      const act = await dispatchUniversal({ prefVal: 'barcode', fmtVal: res.format || '', bcVal: cleanedText, qrVal: '', ocrVal: nextOcr });
+      return { ok: executeScan.fulfilled.match(act), status: executeScan.fulfilled.match(act) ? '200 OK (Barcode scan)' : (act.payload || 'Error') };
     }
 
-    setQrPayload(res.text);
+    setQrPayload(cleanedText);
     setPreferredType('qr');
     toast.success('QR code decoded — running QR & domain intelligence...');
-    dispatchUniversal({ prefVal: 'qr', qrVal: res.text, bcVal: '' });
+    const act = await dispatchUniversal({ prefVal: 'qr', qrVal: cleanedText, bcVal: '' });
+    return { ok: executeScan.fulfilled.match(act), status: executeScan.fulfilled.match(act) ? '200 OK (QR scan)' : (act.payload || 'Error') };
   };
 
   const handleOcrEntities = (entities, raw) => {
@@ -118,15 +152,22 @@ export default function UniversalScannerPage() {
     if (entities.urls?.[0] && !qrPayload && !input) setInput(entities.urls[0]);
 
     const suggestions = [];
+    if (entities.isUtilityBillText) suggestions.push({ type: 'utility_bill', category: 'utility_bill_pk', label: 'Pakistan Utility Bill' });
     if (entities.prices?.length) suggestions.push({ type: 'price', label: 'Price Tag Check' });
     if (/invoice|receipt|subtotal|total/i.test(raw)) suggestions.push({ type: 'document', label: 'Receipt / Document' });
     if (entities.brandsDetected?.length) suggestions.push({ type: 'brand', label: 'Brand / Product Verification' });
     if (/\b(login|password|verify|otp|suspended)\b/i.test(raw)) suggestions.push({ type: 'screenshot', label: 'Screenshot Phishing' });
-    setSuggestedCategories(suggestions.length > 0 ? suggestions : [
-      { type: 'screenshot', label: 'Screenshot' },
-      { type: 'product', label: 'Product Photo' },
-      { type: 'document', label: 'Document' },
-    ]);
+    setSuggestedCategories(
+      suggestions.length > 0
+        ? suggestions
+        : [
+            { type: 'product', category: 'retail_product', label: 'Retail Product' },
+            { type: 'utility_bill', category: 'utility_bill_pk', label: 'Pakistan Utility Bill' },
+            { type: 'barcode', category: 'book_isbn', label: 'Book / ISBN' },
+            { type: 'screenshot', label: 'Screenshot' },
+            { type: 'document', label: 'Document' },
+          ]
+    );
   };
 
   const handleVoiceInput = () => {
@@ -225,30 +266,50 @@ export default function UniversalScannerPage() {
             onOcrTextChange={setOcrText}
             onEntitiesExtracted={handleOcrEntities}
             autoOcrOnCapture
+            autoOcrOnUpload
             enableCodeDecode
             autoDecodeOnUpload
             onCodeDecoded={handleDecodedCode}
           />
 
-          {suggestedCategories.length > 0 && (
+          {(suggestedCategories.length > 0 || activeResult?.classification?.uncertain) && (
             <div className="p-3 rounded-xl border text-xs flex flex-wrap items-center gap-2" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-              <span className="font-semibold text-cyan-400">Confirm detected upload category:</span>
-              {suggestedCategories.map((sc) => (
-                <button
-                  key={sc.type}
-                  type="button"
-                  onClick={() => {
-                    setPreferredType(sc.type);
-                    dispatchUniversal({ prefVal: sc.type });
-                  }}
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer ${
-                    preferredType === sc.type ? 'bg-blue-600 text-white border-blue-500' : 'hover:bg-slate-800/40'
-                  }`}
-                  style={{ borderColor: preferredType === sc.type ? undefined : 'var(--border-subtle)' }}
-                >
-                  {sc.label}
-                </button>
-              ))}
+              <span className="font-semibold text-cyan-400">
+                {activeResult?.classification?.uncertain ? 'Confirm content category:' : 'Confirm detected upload category:'}
+              </span>
+              {(suggestedCategories.length > 0
+                ? suggestedCategories
+                : [
+                    { type: 'barcode', category: 'retail_product', label: 'Retail Product' },
+                    { type: 'barcode', category: 'food_beverage', label: 'Food & Beverages' },
+                    { type: 'utility_bill', category: 'utility_bill_pk', label: 'Utility Bill' },
+                    { type: 'barcode', category: 'book_isbn', label: 'Book / ISBN' },
+                    { type: 'barcode', category: 'medicine_healthcare', label: 'Medicine / Healthcare' },
+                    { type: 'barcode', category: 'cosmetics_care', label: 'Cosmetics / Care' },
+                    { type: 'barcode', category: 'electronics_device', label: 'Electronics' },
+                    { type: 'barcode', category: 'shipping_logistics', label: 'Shipping / Courier' },
+                    { type: 'barcode', category: 'serial_internal', label: 'Serial / Internal Reference' },
+                  ]
+              ).map((sc) => {
+                const isSelected = sc.category ? preferredCategory === sc.category : preferredType === sc.type;
+                return (
+                  <button
+                    key={`${sc.type}-${sc.category || sc.label}`}
+                    type="button"
+                    onClick={() => {
+                      setPreferredType(sc.type);
+                      setPreferredCategory(sc.category || '');
+                      dispatchUniversal({ prefVal: sc.type, prefCat: sc.category || '' });
+                    }}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                      isSelected ? 'bg-blue-600 text-white border-blue-500' : 'hover:bg-slate-800/40'
+                    }`}
+                    style={{ borderColor: isSelected ? undefined : 'var(--border-subtle)' }}
+                  >
+                    {sc.label}
+                  </button>
+                );
+              })}
             </div>
           )}
 

@@ -22,6 +22,7 @@
     "lint": "npm --prefix backend run lint && npm --prefix frontend run lint"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "concurrently": "^9.1.2"
   },
   "engines": {
