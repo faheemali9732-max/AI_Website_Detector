@@ -841,4 +841,59 @@ describe('Evidence-Based Scanners, Barcode/QR Intelligence & Security Tests', ()
     expect(catHit.body.data.result.rawDetails.gs1Parsed.expiryDate).toBe('2027-09-30');
     expect(catHit.body.data.result.rawDetails.gs1Parsed.batchNumber).toBe('892200XV');
   });
+
+  it('enforces admin-only catalog CRUD & CSV/JSON import while labeling admin entries separately from external records', async () => {
+    const { User } = require('../src/models');
+    const regular = await createAndLoginUser('catalog-user@example.com');
+
+    // Ordinary user must be blocked with 403 Forbidden
+    await regular.agent
+      .post('/api/v1/admin/catalog')
+      .set('X-CSRF-Token', regular.csrfToken)
+      .send({ code: '8961014200010', productName: 'Unauthorized Attempt' })
+      .expect(403);
+
+    // Promote account to admin cleanly in isolated test DB
+    await User.updateOne({ email: 'catalog-user@example.com' }, { $set: { role: 'admin' } });
+    const createRes = await regular.agent
+      .post('/api/v1/admin/catalog')
+      .set('X-CSRF-Token', regular.csrfToken)
+      .send({
+        code: '8961014200010',
+        productName: 'Admin Verified Tea Pack',
+        brandName: 'PakTea',
+        manufacturerName: 'PakTea Foods Ltd',
+        productCategory: 'Food & Beverages',
+        price: 450,
+        currency: 'PKR',
+      })
+      .expect(201);
+    expect(createRes.body.data.item.sourceType).toBe('admin_entered');
+
+    const importRes = await regular.agent
+      .post('/api/v1/admin/catalog/import')
+      .set('X-CSRF-Token', regular.csrfToken)
+      .send({
+        format: 'csv',
+        payload: 'code,productName,brandName,price,currency\n8964001234562,Spring Water 1.5L,PureDrop,90,PKR',
+      })
+      .expect(201);
+    expect(importRes.body.data.imported).toBe(1);
+
+    // Public lookup clearly labels admin-entered record separately from external authorities
+    const lookupRes = await regular.agent
+      .post('/api/v1/scans/lookup-product')
+      .set('X-CSRF-Token', regular.csrfToken)
+      .send({ code: '8961014200010' })
+      .expect(200);
+    expect(lookupRes.body.data.productDetails.found).toBe(true);
+    expect(lookupRes.body.data.productDetails.sourceType).toBe('admin_entered');
+    expect(lookupRes.body.data.productDetails.statusLabel).toContain('Administrator-Entered');
+
+    const deleteRes = await regular.agent
+      .delete(`/api/v1/admin/catalog/${createRes.body.data.item._id}`)
+      .set('X-CSRF-Token', regular.csrfToken)
+      .expect(200);
+    expect(deleteRes.body.success).toBe(true);
+  });
 });

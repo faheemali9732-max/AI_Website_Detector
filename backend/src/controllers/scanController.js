@@ -308,9 +308,10 @@ async function universalScan(req, res, next) {
         req.user._id
       );
       const bc =
-        lookup.identifierValidation || lookup.barcodeFactors?.length
+        lookup.barcodeIntelligence ||
+        (lookup.identifierValidation || lookup.barcodeFactors?.length
           ? await analyzeBarcodeIntelligence({ barcode: bcInput, formatHint }, req.user._id)
-          : null;
+          : null);
       const billFactors = lookup.utilityBillDetails?.factors || [];
       const mergedFactors = [...(bc?.factors || []), ...billFactors];
       const maxWeight = mergedFactors.reduce((acc, f) => Math.max(acc, Number(f.weight) || 0), 0);
@@ -1111,7 +1112,7 @@ async function scanBarcode(req, res, next) {
       { code: barcode, formatHint, claimedBrand, claimedModel, ocrText, preferredCategory, kind: 'barcode' },
       req.user._id
     );
-    const bc = await analyzeBarcodeIntelligence({ barcode, formatHint, claimedBrand, claimedModel }, req.user._id);
+    const bc = lookup.barcodeIntelligence || (await analyzeBarcodeIntelligence({ barcode, formatHint, claimedBrand, claimedModel }, req.user._id));
     const billFactors = lookup.utilityBillDetails?.factors || [];
     const mergedFactors = [...bc.factors, ...billFactors];
     const maxWeight = mergedFactors.reduce((acc, f) => Math.max(acc, Number(f.weight) || 0), 0);

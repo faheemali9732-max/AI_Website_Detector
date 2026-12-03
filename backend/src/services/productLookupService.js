@@ -245,10 +245,14 @@ async function lookupProductFromCode(
 
   const gs1Data = barcodeIntel?.gs1Parsed || extractedIds.gs1Parsed || (gs1Top.isGs1 ? gs1Top : null);
   const regStatus = barcodeIntel?.registryStatus || 'skipped';
+  const sourceType = effectiveReg?.sourceType || (effectiveReg?.matchedProvider === 'admin_catalog' ? 'admin_entered' : 'external_verified');
   const productDetails = {
     found: Boolean(effectiveReg?.found),
+    sourceType: effectiveReg?.found ? sourceType : null,
     statusLabel: effectiveReg?.found
-      ? 'Product Record Found'
+      ? sourceType === 'admin_entered'
+        ? 'Administrator-Entered Catalog Record (Internal Reference)'
+        : 'Product Record Found'
       : barcodeIntel?.validation && !barcodeIntel.validation.valid
         ? 'Unsupported or invalid identifier'
         : finalClassification.category === 'utility_bill_pk'
@@ -374,6 +378,7 @@ async function lookupProductFromCode(
     qrRiskCategory: qrReport?.riskCategory || null,
     qrFactors: qrReport?.riskFactors || [],
     barcodeFactors: barcodeIntel?.factors || [],
+    barcodeIntelligence: barcodeIntel,
     limitations: Array.from(
       new Set([
         'A valid barcode checksum or matching product catalog entry does not prove physical authenticity.',

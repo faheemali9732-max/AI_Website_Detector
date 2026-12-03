@@ -143,6 +143,9 @@ export default function DashboardLayout() {
   const { language } = useSelector((s) => s.settings);
 
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
   const [openGroups, setOpenGroups] = useState({
     core: true,
     web: true,
@@ -151,6 +154,17 @@ export default function DashboardLayout() {
     media: false,
     workspace: true,
   });
+
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     dispatch(fetchNotifications());
@@ -385,6 +399,18 @@ export default function DashboardLayout() {
             </Link>
           </div>
         </header>
+
+        {/* Offline Status Notice */}
+        {isOffline && (
+          <div
+            role="status"
+            className="px-4 py-2 text-xs font-medium bg-amber-500/15 border-b border-amber-500/30 text-amber-200 flex items-center justify-between gap-2"
+          >
+            <span>
+              Offline Mode: On-device QR/barcode decoding stays active; online product catalogs, GS1/FDA registries, and external URL intelligence require an internet connection.
+            </span>
+          </div>
+        )}
 
         {/* Page Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">

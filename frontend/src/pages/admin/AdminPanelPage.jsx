@@ -1,12 +1,25 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { Shield, Users, Flag, Activity, Cpu, Megaphone } from 'lucide-react';
+import { Shield, Users, Flag, Activity, Cpu, Megaphone, PackagePlus, Trash2, Upload } from 'lucide-react';
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
 
 export default function AdminPanelPage() {
   const [annTitle, setAnnTitle] = useState('');
   const [annMsg, setAnnMsg] = useState('');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogForm, setCatalogForm] = useState({
+    code: '',
+    productName: '',
+    brandName: '',
+    manufacturerName: '',
+    productCategory: '',
+    price: '',
+    currency: 'USD',
+    officialWebsite: '',
+  });
+  const [importPayload, setImportPayload] = useState('');
+  const [importFormat, setImportFormat] = useState('csv');
 
   const { data: analytics } = useQuery({
     queryKey: ['admin-analytics'],
@@ -37,6 +50,55 @@ export default function AdminPanelPage() {
     queryKey: ['admin-logs'],
     queryFn: async () => (await apiClient.get('/admin/logs')).data.data.logs,
   });
+
+  const { data: catalogData, refetch: refetchCatalog } = useQuery({
+    queryKey: ['admin-catalog', catalogSearch],
+    queryFn: async () =>
+      (await apiClient.get('/admin/catalog', { params: catalogSearch ? { q: catalogSearch } : {} })).data.data.items,
+  });
+
+  const handleSaveCatalogProduct = async (e) => {
+    e.preventDefault();
+    try {
+      await apiClient.post('/admin/catalog', catalogForm);
+      toast.success('Admin catalog product saved');
+      setCatalogForm({
+        code: '',
+        productName: '',
+        brandName: '',
+        manufacturerName: '',
+        productCategory: '',
+        price: '',
+        currency: 'USD',
+        officialWebsite: '',
+      });
+      refetchCatalog();
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleImportCatalog = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiClient.post('/admin/catalog/import', { format: importFormat, payload: importPayload });
+      toast.success(res.data.message);
+      setImportPayload('');
+      refetchCatalog();
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
+
+  const handleDeleteCatalogItem = async (id) => {
+    try {
+      await apiClient.delete(`/admin/catalog/${id}`);
+      toast.success('Catalog item removed');
+      refetchCatalog();
+    } catch (err) {
+      toast.error(extractErrorMessage(err));
+    }
+  };
 
   const handleUserUpdate = async (id, patch) => {
     try {
@@ -187,6 +249,169 @@ export default function AdminPanelPage() {
                   Reject
                 </button>
               </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Administrator Product Catalog */}
+      <div className="surface-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold flex items-center gap-2">
+              <PackagePlus className="w-4 h-4 text-cyan-400" /> Administrator Product Catalog
+            </h2>
+            <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Administrator-entered records are explicitly labeled separately from externally verified registries.
+            </p>
+          </div>
+          <input
+            type="search"
+            value={catalogSearch}
+            onChange={(e) => setCatalogSearch(e.target.value)}
+            placeholder="Filter by GTIN, name, or brand..."
+            className="px-3 py-1.5 rounded-xl border text-xs w-64 max-w-full"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+        </div>
+
+        <form onSubmit={handleSaveCatalogProduct} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          <input
+            type="text"
+            required
+            placeholder="Barcode / GTIN *"
+            value={catalogForm.code}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, code: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="text"
+            required
+            placeholder="Product Name *"
+            value={catalogForm.productName}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, productName: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="text"
+            placeholder="Brand"
+            value={catalogForm.brandName}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, brandName: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="text"
+            placeholder="Manufacturer"
+            value={catalogForm.manufacturerName}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, manufacturerName: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="text"
+            placeholder="Category"
+            value={catalogForm.productCategory}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, productCategory: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Ref. Price"
+            value={catalogForm.price}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, price: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <input
+            type="text"
+            placeholder="Currency (USD/PKR)"
+            value={catalogForm.currency}
+            onChange={(e) => setCatalogForm((p) => ({ ...p, currency: e.target.value }))}
+            className="px-3 py-2 rounded-xl border"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-semibold cursor-pointer"
+          >
+            Add / Update Catalog
+          </button>
+        </form>
+
+        <form onSubmit={handleImportCatalog} className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold flex items-center gap-1.5">
+              <Upload className="w-3.5 h-3.5 text-purple-400" /> Bulk CSV / JSON Import
+            </span>
+            <select
+              value={importFormat}
+              onChange={(e) => setImportFormat(e.target.value)}
+              className="px-2.5 py-1 rounded-lg border text-xs"
+              style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+            >
+              <option value="csv">CSV</option>
+              <option value="json">JSON</option>
+            </select>
+          </div>
+          <textarea
+            rows={3}
+            value={importPayload}
+            onChange={(e) => setImportPayload(e.target.value)}
+            placeholder={
+              importFormat === 'csv'
+                ? 'code,productName,brandName,manufacturerName,productCategory,price,currency'
+                : '[{"code":"8961014200015","productName":"Sample Item","brandName":"Brand","price":120,"currency":"PKR"}]'
+            }
+            className="w-full px-3 py-2 rounded-xl border text-xs font-mono"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer"
+          >
+            Import Catalog Records
+          </button>
+        </form>
+
+        <div className="space-y-2 max-h-64 overflow-y-auto">
+          {(catalogData || []).map((item) => (
+            <div
+              key={item._id}
+              className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs"
+              style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div>
+                <div className="font-semibold flex items-center gap-2">
+                  <span>{item.productName}</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] ${
+                      item.sourceType === 'admin_entered'
+                        ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    }`}
+                  >
+                    {item.sourceType === 'admin_entered' ? 'Admin-Entered' : 'External Verified'}
+                  </span>
+                </div>
+                <div className="font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {item.code} • {item.brandName || 'N/A'} • {item.manufacturerName || 'N/A'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDeleteCatalogItem(item._id)}
+                className="p-1.5 rounded-lg border text-red-400 hover:bg-red-500/10 cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)' }}
+                aria-label="Delete catalog entry"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
             </div>
           ))}
         </div>

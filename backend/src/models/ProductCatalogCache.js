@@ -27,6 +27,8 @@ const productCatalogCacheSchema = new mongoose.Schema(
     publicAddress: { type: String, default: null },
     pricing: { type: mongoose.Schema.Types.Mixed, default: null },
     sourcesTried: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    sourceType: { type: String, enum: ['external_verified', 'admin_entered'], default: 'external_verified' },
+    enteredByAdminId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
   },
   { timestamps: true }

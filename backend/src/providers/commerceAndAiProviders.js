@@ -338,6 +338,7 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
           data: {
             found: Boolean(cached.found),
             matchedProvider: cached.matchedProvider,
+            sourceType: cached.sourceType || (cached.matchedProvider === 'admin_catalog' ? 'admin_entered' : 'external_verified'),
             title: cached.productName,
             productName: cached.productName,
             brand: cached.brandName,
@@ -493,8 +494,8 @@ async function lookupBarcode(barcode, userId = null, options = {}) {
           provider: def.provider,
           endpoint: def.buildUrl(codeCandidate),
           headers: PUBLIC_HEADERS,
-          timeoutMs: 6500,
-          retries: 1,
+          timeoutMs: 4200,
+          retries: 0,
           treat404AsNotFound: true,
           cacheKey: `${def.provider}:${codeCandidate}`,
           userId,
