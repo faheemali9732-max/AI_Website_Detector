@@ -223,6 +223,19 @@ const SCANNER_CONFIGS = {
   },
 };
 
+function isBarcodeDetection(res, values) {
+  if (!('barcode' in values)) return false;
+  const text = String(res?.text || '').trim();
+  const hasGs1 = /[\u001d]|^\](d2|C1|Q3|e0)|^\((?:00|01|02)\)/.test(text);
+  const isIsbn10 = /^\d{9}[\dX]$/i.test(text.replace(/[-\s]/g, ''));
+  return (
+    /^\d{8,14}$/.test(text) ||
+    isIsbn10 ||
+    hasGs1 ||
+    /EAN|UPC|CODE_128|CODE_93|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res?.format || '')
+  );
+}
+
 function generateStrongPassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*()-_=+';
   const arr = new Uint32Array(16);
@@ -441,14 +454,14 @@ export default function ConfigScannerPage({ scannerKey }) {
               enableCodeDecode={Boolean(cfg.supportsCodeScanner)}
               autoDecodeOnUpload={Boolean(cfg.supportsCodeScanner)}
               onCodeDecoded={async (res) => {
-                const isBc = /^\d{8,14}$/.test(res.text) && 'barcode' in values;
+                const isBc = isBarcodeDetection(res, values);
                 const nextValues = isBc
                   ? { ...values, barcode: res.text }
                   : cfg.codeTargetField
                     ? { ...values, [cfg.codeTargetField]: res.text }
                     : values;
                 setValues(nextValues);
-                const act = await dispatch(lookupProductByCode({ code: res.text, ocrText }));
+                const act = await dispatch(lookupProductByCode({ code: res.text, formatHint: res.format, ocrText }));
                 if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
                   const pd = act.payload.productDetails;
                   setValues((p) => ({
@@ -510,14 +523,14 @@ export default function ConfigScannerPage({ scannerKey }) {
             ]);
           }}
           onDetected={async (res) => {
-            const isBc = /^\d{8,14}$/.test(res.text) && 'barcode' in values;
+            const isBc = isBarcodeDetection(res, values);
             const nextValues = isBc
               ? { ...values, barcode: res.text }
               : cfg.codeTargetField
                 ? { ...values, [cfg.codeTargetField]: res.text }
                 : values;
             setValues(nextValues);
-            const act = await dispatch(lookupProductByCode({ code: res.text, ocrText }));
+            const act = await dispatch(lookupProductByCode({ code: res.text, formatHint: res.format, ocrText }));
             if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
               const pd = act.payload.productDetails;
               setValues((p) => ({

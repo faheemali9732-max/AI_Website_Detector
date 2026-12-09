@@ -6,8 +6,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BASE_DIR.parent
 load_dotenv(BASE_DIR / '.env')
 
-AI_ENGINE_HOST = os.getenv('AI_ENGINE_HOST', '127.0.0.1')
-AI_ENGINE_PORT = int(os.getenv('AI_ENGINE_PORT', '8000'))
+AI_ENGINE_HOST = os.getenv('AI_ENGINE_HOST', '0.0.0.0' if (os.getenv('RENDER') or os.getenv('CONTAINER')) else '127.0.0.1')
+AI_ENGINE_PORT = int(os.getenv('AI_ENGINE_PORT') or os.getenv('PORT') or '8000')
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
 
 _raw_model_dir = os.getenv('MODEL_DIR', '')

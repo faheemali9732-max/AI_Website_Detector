@@ -94,9 +94,10 @@ Created on the active user's Desktop with the branded shield icon:
 
 - **PWA:** Served with `/manifest.webmanifest`, PNG/SVG icons (`/icon-192.png`, `/icon-512.png`, `/favicon.svg`), standalone installability, offline indicator banner in dashboard layout, and a strict static-only Service Worker (`/sw.js`) that explicitly bypasses `/api/*`, `/socket.io/*`, and authenticated requests.
 - **Cloud Deployment Blueprints (Non-Secret):**
-  - **Render (`render.yaml`)**: Backend API, Python AI engine, and static frontend build.
+  - **Render (`render.yaml`)**: Backend API (`NODE_ENV=production`, `HOST=0.0.0.0`, `MONGO_URI`, `AI_SERVICE_URL`, `CSRF_SECRET`, `GOOGLE_SAFE_BROWSING_API_KEY`, `URLHAUS_API_KEY`), Python AI Engine via Gunicorn (`gunicorn --bind 0.0.0.0:$PORT --workers 2 --timeout 60 "app:create_app()"`), and static frontend build (`VITE_API_BASE_URL`, `VITE_SOCKET_URL`).
+  - **Backward-Compatible Env Aliases (`backend/src/config/env.js`):** Also supports `MONGODB_URI`, `AI_ENGINE_URL`, `GOOGLE_SAFE_BROWSING_KEY`, and `URLHAUS_AUTH_KEY`.
   - **Vercel (`frontend/vercel.json`)**: SPA rewrite for Vite frontend.
-  - **Docker / Nginx (`docker-compose.yml`, `frontend/Dockerfile`, `frontend/nginx.conf`)**: Reverse proxies `/api/` and WebSocket `/socket.io/` to backend service.
+  - **Docker / Nginx (`docker-compose.yml`, `frontend/Dockerfile`, `frontend/nginx.conf`, `ai_engine/Dockerfile`)**: Reverse proxies `/api/` and WebSocket `/socket.io/` cleanly via same-origin relative production URLs (`/api/v1`, `/socket.io`).
 - **HTTPS Requirement for Camera:** Mobile browsers (`Android Chrome`, `iOS Safari`) require HTTPS (`https://...`) or `localhost` to grant `navigator.mediaDevices.getUserMedia` camera permission. Deploy behind TLS (Render/Vercel/Nginx reverse proxy) for remote mobile camera scanning. Localhost stops running when the laptop is switched off; always host on an always-on server/cloud provider for 24/7 availability.
 
 ---

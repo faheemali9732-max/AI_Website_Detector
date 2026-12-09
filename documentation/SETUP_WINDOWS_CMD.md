@@ -1,6 +1,6 @@
 # AI Website Detector — Windows CMD Setup Guide
 
-Follow these steps using **Windows Command Prompt (`cmd.exe`)** inside `C:\Users\MUJEEB LAPTOP\Desktop\AI_Website_Detector`.
+Follow these steps using **Windows Command Prompt (`cmd.exe`)** inside `D:\Projects\AI_Website_Detector` (or run `setup-project.bat` for automated one-click installation).
 
 ## 1. Prerequisites
 - Node.js v20+ (`node -v`, `npm -v`)

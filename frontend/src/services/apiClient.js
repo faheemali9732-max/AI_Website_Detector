@@ -1,7 +1,16 @@
 import axios from 'axios';
 
+const isProdBuild = Boolean(import.meta.env?.PROD);
 const defaultHost = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || `http://${defaultHost}:5000/api/v1`;
+const defaultProto = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? 'https:' : 'http:';
+
+function normalizeApiBaseUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return isProdBuild ? '/api/v1' : `${defaultProto}//${defaultHost}:5000/api/v1`;
+  return /\/api\/v1$/i.test(clean) ? clean : `${clean}/api/v1`;
+}
+
+const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 let inMemoryCsrfToken = null;
 

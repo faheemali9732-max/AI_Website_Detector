@@ -41,10 +41,11 @@ services:
       - "5000:5000"
     environment:
       - NODE_ENV=production
+      - HOST=0.0.0.0
       - PORT=5000
       - MONGO_URI=mongodb://mongodb:27017/ai_website_detector
       - AI_SERVICE_URL=http://ai_engine:8000
-      - FRONTEND_URL=http://localhost:5173
+      - FRONTEND_URL=http://localhost:5173,http://127.0.0.1:5173
     env_file:
       - ./backend/.env
 

@@ -85,6 +85,7 @@ const NAV_CATEGORIES = [
     title: 'Shopping & Prices',
     items: [
       { to: '/dashboard/product', label: 'Product Verification', icon: PackageCheck },
+      { to: '/dashboard/barcode', label: 'Barcode & GS1 Scanner', icon: QrCode },
       { to: '/dashboard/price', label: 'Price Intelligence', icon: TrendingUp },
       { to: '/dashboard/shopping', label: 'Shopping Scam Detector', icon: ShoppingCart },
       { to: '/dashboard/reviews', label: 'Fake Review Detector', icon: StarHalf },

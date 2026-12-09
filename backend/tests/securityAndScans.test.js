@@ -142,4 +142,54 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
     const statsRes = await agent.get('/api/v1/dashboard/stats').expect(200);
     expect(statsRes.body.data.totals.totalScans).toBe(4);
   });
+
+  it('supports backward-compatible deployment environment aliases (MONGODB_URI, AI_ENGINE_URL, GOOGLE_SAFE_BROWSING_KEY, URLHAUS_AUTH_KEY)', async () => {
+    const prev = {
+      MONGO_URI: process.env.MONGO_URI,
+      MONGODB_URI: process.env.MONGODB_URI,
+      AI_SERVICE_URL: process.env.AI_SERVICE_URL,
+      AI_ENGINE_URL: process.env.AI_ENGINE_URL,
+      GOOGLE_SAFE_BROWSING_API_KEY: process.env.GOOGLE_SAFE_BROWSING_API_KEY,
+      GOOGLE_SAFE_BROWSING_KEY: process.env.GOOGLE_SAFE_BROWSING_KEY,
+      URLHAUS_API_KEY: process.env.URLHAUS_API_KEY,
+      URLHAUS_AUTH_KEY: process.env.URLHAUS_AUTH_KEY,
+    };
+    try {
+      delete process.env.MONGO_URI;
+      delete process.env.AI_SERVICE_URL;
+      delete process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+      delete process.env.URLHAUS_API_KEY;
+      process.env.MONGODB_URI = 'mongodb://alias-db.local:27017/awd';
+      process.env.AI_ENGINE_URL = 'https://alias-engine.example.com';
+      process.env.GOOGLE_SAFE_BROWSING_KEY = 'gsb_alias_test_key';
+      process.env.URLHAUS_AUTH_KEY = 'urlhaus_alias_test_key';
+
+      const dotenv = require('dotenv');
+      const origCfg = dotenv.config;
+      dotenv.config = () => ({ parsed: {} });
+      const envPath = require.resolve('../src/config/env');
+      delete require.cache[envPath];
+      try {
+        const cfg = require('../src/config/env');
+        expect(cfg.mongoUri).toBe('mongodb://alias-db.local:27017/awd');
+        expect(cfg.aiServiceUrl).toBe('https://alias-engine.example.com');
+        expect(cfg.providers.googleSafeBrowsingApiKey).toBe('gsb_alias_test_key');
+        expect(cfg.providers.urlhausApiKey).toBe('urlhaus_alias_test_key');
+
+        // Render Blueprint fromService hostport (no scheme) resolves cleanly
+        delete require.cache[envPath];
+        process.env.AI_SERVICE_URL = 'ai-website-detector-engine:10000';
+        const renderCfg = require('../src/config/env');
+        expect(renderCfg.aiServiceUrl).toBe('http://ai-website-detector-engine:10000');
+      } finally {
+        dotenv.config = origCfg;
+        delete require.cache[envPath];
+      }
+    } finally {
+      Object.entries(prev).forEach(([k, v]) => {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      });
+    }
+  });
 });

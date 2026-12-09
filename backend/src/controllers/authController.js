@@ -42,9 +42,24 @@ function setAuthCookies(res, { accessToken, refreshToken, rememberMe }) {
 }
 
 function clearAuthCookies(res) {
-  res.clearCookie('awd_access', { path: '/' });
-  res.clearCookie('awd_refresh', { path: '/api/v1/auth' });
-  res.clearCookie('awd_csrf', { path: '/' });
+  res.clearCookie('awd_access', {
+    httpOnly: true,
+    secure: config.cookies.secure,
+    sameSite: config.cookies.sameSite,
+    path: '/',
+  });
+  res.clearCookie('awd_refresh', {
+    httpOnly: true,
+    secure: config.cookies.secure,
+    sameSite: config.cookies.sameSite,
+    path: '/api/v1/auth',
+  });
+  res.clearCookie('awd_csrf', {
+    httpOnly: false,
+    secure: config.cookies.secure,
+    sameSite: config.cookies.sameSite,
+    path: '/',
+  });
 }
 
 function signAccessToken(user, sessionId) {

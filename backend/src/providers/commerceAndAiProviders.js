@@ -776,11 +776,11 @@ async function callGeminiGenerate({
   let lastReason = 'Gemini API request failed.';
   let lastStatus = 'error';
   const attemptsSummary = [];
-  const deadline = Date.now() + 18000;
+  const deadline = Date.now() + 11000;
 
   for (const model of getGeminiModelPriority()) {
     const remaining = deadline - Date.now();
-    if (remaining < 2000) {
+    if (remaining < 1500) {
       lastReason = lastReason || 'Gemini enrichment time budget exceeded; fell back to deterministic analysis.';
       break;
     }

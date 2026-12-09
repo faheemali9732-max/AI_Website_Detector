@@ -60,7 +60,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r ai_engine/requirements.txt
-      - run: python ai_engine/training/train_models.py
       - run: pytest ai_engine/tests -v
 
   playwright-e2e:
@@ -75,7 +74,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci && npm --prefix backend ci && npm --prefix frontend ci
-      - run: pip install -r ai_engine/requirements.txt && python ai_engine/training/train_models.py
+      - run: pip install -r ai_engine/requirements.txt
       - run: npx playwright install --with-deps chromium
       - name: Run Playwright E2E with isolated memory DB fallback
         env:

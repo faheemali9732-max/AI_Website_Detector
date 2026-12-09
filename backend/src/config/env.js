@@ -25,14 +25,24 @@ function requireSecret(name, fallbackForTest) {
   return fallbackForTest;
 }
 
+function normalizeServiceUrl(rawUrl, defaultUrl) {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return defaultUrl;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  // Render fromService hostport (e.g. "ai-website-detector-engine:10000") or Docker DNS name
+  const scheme = /:\d+$/.test(clean) || !clean.includes('.') ? 'http' : 'https';
+  return `${scheme}://${clean}`;
+}
+
 const config = {
   env: NODE_ENV,
   isProd,
   isTest,
+  host: process.env.HOST || '0.0.0.0',
   port: Number(process.env.PORT || process.env.BACKEND_PORT || 5000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
-  aiServiceUrl: process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000',
-  mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/ai_website_detector',
+  aiServiceUrl: normalizeServiceUrl(process.env.AI_SERVICE_URL || process.env.AI_ENGINE_URL, 'http://127.0.0.1:8000'),
+  mongoUri: process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ai_website_detector',
   mongoMemoryFallback: process.env.MONGO_MEMORY_FALLBACK === 'true' && !isProd,
   jwt: {
     accessSecret: requireSecret('JWT_ACCESS_SECRET', 'test_access_secret_minimum_32_characters_long_key'),
@@ -62,9 +72,9 @@ const config = {
   },
   redisUrl: process.env.REDIS_URL || '',
   providers: {
-    googleSafeBrowsingApiKey: process.env.GOOGLE_SAFE_BROWSING_API_KEY || '',
+    googleSafeBrowsingApiKey: process.env.GOOGLE_SAFE_BROWSING_API_KEY || process.env.GOOGLE_SAFE_BROWSING_KEY || '',
     virusTotalApiKey: process.env.VIRUSTOTAL_API_KEY || '',
-    urlhausApiKey: process.env.URLHAUS_API_KEY || '',
+    urlhausApiKey: process.env.URLHAUS_API_KEY || process.env.URLHAUS_AUTH_KEY || '',
     abuseIpDbApiKey: process.env.ABUSEIPDB_API_KEY || '',
     hibpApiKey: process.env.HIBP_API_KEY || '',
     exchangeRateApiKey: process.env.EXCHANGE_RATE_API_KEY || '',

@@ -15,9 +15,10 @@ async function startServer() {
   const httpServer = http.createServer(app);
   initSocketServer(httpServer);
 
-  httpServer.listen(config.port, () => {
+  httpServer.listen(config.port, config.host, () => {
     logger.info(
       {
+        host: config.host,
         port: config.port,
         env: config.env,
         databaseMode: dbStatus.mode,

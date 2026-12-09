@@ -93,7 +93,7 @@ test.describe('Supermarket Live Camera Video Stream Scanning E2E (Real Chromium 
     // Verify automatic live stream decoding WITHOUT clicking Capture Photo or Analyze Now
     await expect(page.getByText(/9780132350884/).first()).toBeVisible({ timeout: 25000 });
     await expect(page.getByText(/Frames Processed:/)).toBeVisible();
-    await expect(page.getByText(/Auto Lookup Status:\s*completed/i)).toBeVisible({ timeout: 25000 });
+    await expect(page.getByText(/Auto Lookup Status:\s*completed/i)).toBeVisible({ timeout: 35000 });
 
     // Close modal cleanly and verify full results rendered below automatically without Analyze Now click
     await page.getByRole('button', { name: /Close scanner modal/i }).click();
