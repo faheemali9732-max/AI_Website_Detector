@@ -42,6 +42,7 @@ const config = {
   port: Number(process.env.PORT || process.env.BACKEND_PORT || 5000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   aiServiceUrl: normalizeServiceUrl(process.env.AI_SERVICE_URL || process.env.AI_ENGINE_URL, 'http://127.0.0.1:8000'),
+  aiInternalSecret: (process.env.AI_INTERNAL_SECRET || '').trim(),
   mongoUri: process.env.MONGO_URI || process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/ai_website_detector',
   mongoMemoryFallback: process.env.MONGO_MEMORY_FALLBACK === 'true' && !isProd,
   jwt: {

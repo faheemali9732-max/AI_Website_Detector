@@ -7,9 +7,14 @@ test.describe('AI Website Detector — End-to-End User Journey', () => {
     const email = manualOtpEmail || `e2e_${Date.now()}@example.com`;
     const password = process.env.E2E_TEST_PASSWORD || 'StrongPass@2026!';
 
+    await page.goto('/dashboard');
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'AI Website Detector' })).toBeVisible();
     await expect(page.getByRole('main').getByText('Detect. Verify. Protect.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Login', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Register', exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: /Register/i }).first().click();
     await expect(page).toHaveURL(/\/register/);
@@ -46,7 +51,10 @@ test.describe('AI Website Detector — End-to-End User Journey', () => {
     await page.fill('#login-password', password);
     await page.getByRole('button', { name: 'Login', exact: true }).click();
 
-    // Dashboard
+    // Dashboard + page refresh session persistence
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
+    await expect(page.getByText('Personal Security Overview')).toBeVisible();
+    await page.reload();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 20000 });
     await expect(page.getByText('Personal Security Overview')).toBeVisible();
 
@@ -60,9 +68,12 @@ test.describe('AI Website Detector — End-to-End User Journey', () => {
     await page.goto('/dashboard/history');
     await expect(page.getByText(/paypa1-verify\.tk/i).first()).toBeVisible({ timeout: 15000 });
 
-    // Logout
+    // Logout -> login & public landing page restores Login/Register buttons
     await page.getByRole('button', { name: /Logout/i }).click();
     await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Login', exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Register', exact: true }).first()).toBeVisible();
   });
 
   test('Exposes Chrome Password Manager attributes and Show/Hide password toggles', async ({ page }) => {

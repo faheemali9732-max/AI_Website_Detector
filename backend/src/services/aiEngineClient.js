@@ -12,8 +12,13 @@ async function callAiEngine(endpointPath, payload = {}, timeoutMs = 6000) {
   }
 
   try {
+    const headers = {};
+    if (config.aiInternalSecret) {
+      headers['X-AI-Internal-Secret'] = config.aiInternalSecret;
+    }
     const res = await axios.post(`${config.aiServiceUrl}${endpointPath}`, payload, {
       timeout: timeoutMs,
+      headers,
       validateStatus: () => true,
     });
     if (res.status >= 200 && res.status < 300 && res.data?.success) {

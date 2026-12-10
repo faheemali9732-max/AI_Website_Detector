@@ -78,3 +78,18 @@ def test_prediction_and_image_endpoints():
         'filename': 'fake.mp4',
     })
     assert bad_mp4.status_code == 400
+
+
+def test_internal_secret_enforcement(monkeypatch):
+    monkeypatch.setenv('AI_INTERNAL_SECRET', 'super_secret_render_bridge_token_2026')
+    secured_app = create_app()
+    client = secured_app.test_client()
+
+    assert client.get('/health').status_code == 200
+    assert client.post('/predict/url', json={'url': 'https://example.com'}).status_code == 401
+    authorized = client.post(
+        '/predict/url',
+        json={'url': 'https://example.com'},
+        headers={'X-AI-Internal-Secret': 'super_secret_render_bridge_token_2026'},
+    )
+    assert authorized.status_code in (200, 503)

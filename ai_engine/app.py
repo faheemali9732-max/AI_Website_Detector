@@ -1,3 +1,5 @@
+import hmac
+import os
 import sys
 from pathlib import Path
 from flask import Flask, jsonify, request
@@ -13,8 +15,20 @@ from services.image_forensics import analyze_image_bytes, analyze_video_containe
 def create_app(model_dir: Path = None) -> Flask:
     app = Flask(__name__)
     CORS(app)
+    ai_internal_secret = os.getenv('AI_INTERNAL_SECRET', '').strip()
 
     registry = ModelRegistry(model_dir) if model_dir else ModelRegistry()
+
+    @app.before_request
+    def verify_internal_service_secret():
+        if not ai_internal_secret:
+            return None
+        if request.path in ('/', '/health', '/favicon.ico') or request.method == 'OPTIONS':
+            return None
+        provided = (request.headers.get('X-AI-Internal-Secret') or '').strip()
+        if not provided or not hmac.compare_digest(provided, ai_internal_secret):
+            return jsonify({'success': False, 'error': 'Unauthorized internal AI service request.'}), 401
+        return None
 
     @app.get('/')
     def root_info():
