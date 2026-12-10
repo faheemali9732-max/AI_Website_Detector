@@ -3,9 +3,9 @@
 **Project:** **AI Website Detector** (*Detect. Verify. Protect.*)  
 **Local Repository:** `D:\Projects\AI_Website_Detector`  
 **GitHub Repository:** `https://github.com/faheemali9732-max/AI_Website_Detector`  
-**Branch:** `main` (pre-audit checkpoint: `checkpoint/pre-final-master` at `1933514`)  
+**Branch:** `main` (pre-audit checkpoint: `checkpoint/pre-final-master` at `1933514`; baseline before final security patch: `be02166`)  
 **External Pre-Audit Backups:** `D:\Backups\AI_Website_Detector_20261208` & `D:\Backups\AI_Website_Detector_20261209`  
-**Final Readiness Status:** **PRODUCTION READY WITH LIMITATIONS** *(codebase, tests, build, security hardening, and GitHub synchronization are production-verified; live Render public rollout & public HTTPS URL verification are blocked locally due to missing Render CLI / `RENDER_API_KEY` credentials and no live public URL configured on disk).*
+**Final Readiness Status:** **PRODUCTION READY WITH LIMITATIONS** *(codebase, unit/integration/E2E tests, production build, dependency CVE overrides, CI security audit gate fix, and GitHub synchronization are verified; live Render public rollout & public HTTPS URL verification are blocked on Render account authentication at `https://dashboard.render.com/login-next` and missing local `render` CLI / `RENDER_API_KEY`).*
 
 ---
 
@@ -20,9 +20,10 @@
 | **Critical / High** | `render.yaml` used invalid Render `fromService` property `url` for `AI_SERVICE_URL` (`fromService` supports `host`, `port`, `hostport` only), and lacked scheme handling if `hostport` (`service:10000`) was injected | `render.yaml`, `backend/src/config/env.js` | **Fixed** |
 | **High** | `clearAuthCookies` omitted `httpOnly`, `secure`, and `sameSite` options, risking lingering `SameSite=None; Secure` cross-origin session cookies after logout | `backend/src/controllers/authController.js` | **Fixed** |
 | **High** | `VITE_API_BASE_URL` on Render/Vercel could omit `/api/v1`, causing frontend calls to hit `/` instead of `/api/v1` | `frontend/src/services/apiClient.js` | **Fixed** |
-| **High** | `npm --prefix backend audit --omit=dev` reports critical `mongodb` advisories (`GHSA-qmhq-mh7j-xr7c`, `GHSA-77w5-j825-v4qm`) transitive in `mongoose@8.24.11` (`8.24.13` stays on `mongodb ~6.20.0`; fix requires breaking major `mongoose@9.13.3`) | `backend/package.json` | **Documented (Deferred)** — TLS (`tls: true`) & strict `MONGO_URI` enforced in `db.js`; preserved `8.x` compatibility per Phase 8 rules |
+| **Critical / High** | GitHub Actions Run #4 (`be02166`) failed at `security-and-lint` (`npm --prefix backend audit --omit=dev --audit-level=critical`, exit code `1`) due to transitive `mongodb@6.20.0` critical advisories (`GHSA-qmhq-mh7j-xr7c`, `GHSA-77w5-j825-v4qm`) under `mongoose@8.24.11` | `backend/package.json`, `backend/package-lock.json` | **Fixed** — Added compatible `"overrides": { "mongodb": "^6.22.0" }` (`mongodb@6.22.0` resolved without breaking `mongoose@8.x`); `npm --prefix backend audit --omit=dev --audit-level=critical` now exits `0` (0 critical, 0 high; 2 moderate `glob` advisories under `swagger-jsdoc@6.2.8` remain documented) |
+| **Medium** | Live external API calls (Gemini 503 fallback retries + DNS/TLS checks across sequential QR scans in a single `it(...)` test) exceeded Vitest's `30000ms` default `testTimeout` | `backend/vitest.config.js` | **Fixed & Verified** — Increased `testTimeout` to `90000` and `hookTimeout` to `45000`; `21/21` backend tests pass |
 | **Medium** | Standalone Playwright/AI pytest earlier exits stemmed from `npm.ps1` ExecutionPolicy restriction in raw PowerShell vs `cmd /c`, and 25s E2E wait contention when 2 workers shared live Gemini lookups (`18s` budget) | `backend/src/providers/commerceAndAiProviders.js`, `tests/e2e/cameraScanner.spec.js` | **Fixed & Verified** |
-| **Low** | `npm --prefix frontend audit --omit=dev` flags transitive Node `ws` advisory (`GHSA-37g9-w4hg-h9qr`) under `socket.io-client -> engine.io-client` | `frontend/package.json` | **Documented** — Vite browser bundle uses native browser `WebSocket`, not Node `ws` |
+| **High / Low** | `npm --prefix frontend audit --omit=dev` flagged transitive Node `ws@8.21.3` advisory (`GHSA-37g9-w4hg-h9qr`, High) under `socket.io-client@4.8.4 -> engine.io-client` | `frontend/package.json`, `frontend/package-lock.json` | **Fixed** — Added compatible `"overrides": { "ws": "^8.23.1" }` (`ws@8.23.2` resolved); `npm --prefix frontend audit --omit=dev` now reports `0 vulnerabilities` |
 
 ## 3. All Actual Fixes Implemented
 1. **`render.yaml` (`fromService` fix):** Changed `AI_SERVICE_URL.fromService.property` from `url` to `hostport`, aligned canonical env keys (`MONGO_URI`, `AI_SERVICE_URL`, `GOOGLE_SAFE_BROWSING_API_KEY`, `URLHAUS_API_KEY`, `CSRF_SECRET`, `COOKIE_SECURE: "true"`, `COOKIE_SAME_SITE: none`, `HOST: 0.0.0.0`), and configured Flask production WSGI via `gunicorn --bind 0.0.0.0:$PORT --workers 2 --timeout 60 "app:create_app()"`.
@@ -32,10 +33,11 @@
 5. **`ai_engine/requirements.txt`, `ai_engine/Dockerfile`, `ai_engine/config/settings.py`:** Added `gunicorn>=23.0.0` (POSIX) and `waitress>=3.0.0` (Windows), switched container startup to Gunicorn `app:create_app()`, removed Docker-build model retraining so pre-trained artifacts stay intact, and supported Render `$PORT` + `0.0.0.0` host binding.
 6. **`frontend/src/layouts/DashboardLayout.jsx`, `ConfigScannerPage.jsx`, `index.css`:** Added **Barcode & GS1 Scanner** (`/dashboard/barcode`) sidebar link, unified `isBarcodeDetection()` (GS1/Data Matrix/Code 128/ISBN-10 routing), and guarded mobile viewports with `overflow-x: hidden`.
 7. **`backend/src/providers/commerceAndAiProviders.js` & `tests/e2e/cameraScanner.spec.js`:** Bounded Gemini fallback budget (`11000ms`), adjusted live network lookup E2E timeout (`35000ms`), and expanded `backend/tests/securityAndScans.test.js` with `hostport` & alias assertions.
+8. **Dependency Security Overrides & Vitest Timeout Stabilization:** Added `"overrides": { "mongodb": "^6.22.0" }` in `backend/package.json` (`mongodb@6.22.0`), `"overrides": { "ws": "^8.23.1" }` in `frontend/package.json` (`ws@8.23.2`), regenerated lockfiles, and updated `backend/vitest.config.js` (`testTimeout: 90000`, `hookTimeout: 45000`).
 
 ## 4. Files Changed
-- Modified: `.github/workflows/ci.yml`, `ai_engine/Dockerfile`, `ai_engine/config/settings.py`, `ai_engine/requirements.txt`, `backend/src/config/env.js`, `backend/src/controllers/authController.js`, `backend/src/providers/commerceAndAiProviders.js`, `backend/src/server.js`, `backend/tests/securityAndScans.test.js`, `docker-compose.yml`, `documentation/DEPLOYMENT_AND_ROLLBACK.md`, `documentation/SETUP_WINDOWS_CMD.md`, `documentation/VERSION_1_0_RELEASE_GUIDE.md`, `frontend/.env.example`, `frontend/src/layouts/DashboardLayout.jsx`, `frontend/src/pages/scanners/ConfigScannerPage.jsx`, `frontend/src/services/apiClient.js`, `frontend/src/services/socketClient.js`, `frontend/src/styles/index.css`, `render.yaml`, `tests/e2e/cameraScanner.spec.js`.
-- Added: `FINALIZATION_REPORT.md`, `FINAL_PRODUCTION_RELEASE_REPORT.md`.
+- Earlier (`be02166`): `.github/workflows/ci.yml`, `ai_engine/Dockerfile`, `ai_engine/config/settings.py`, `ai_engine/requirements.txt`, `backend/src/config/env.js`, `backend/src/controllers/authController.js`, `backend/src/providers/commerceAndAiProviders.js`, `backend/src/server.js`, `backend/tests/securityAndScans.test.js`, `docker-compose.yml`, `documentation/DEPLOYMENT_AND_ROLLBACK.md`, `documentation/SETUP_WINDOWS_CMD.md`, `documentation/VERSION_1_0_RELEASE_GUIDE.md`, `frontend/.env.example`, `frontend/src/layouts/DashboardLayout.jsx`, `frontend/src/pages/scanners/ConfigScannerPage.jsx`, `frontend/src/services/apiClient.js`, `frontend/src/services/socketClient.js`, `frontend/src/styles/index.css`, `render.yaml`, `tests/e2e/cameraScanner.spec.js`, `FINALIZATION_REPORT.md`.
+- Current release stabilization patch: `backend/package.json`, `backend/package-lock.json`, `backend/vitest.config.js`, `frontend/package.json`, `frontend/package-lock.json`, `FINAL_PRODUCTION_RELEASE_REPORT.md`.
 
 ## 5. Security, AI Engine & Database Verification
 - **Security:** Verified Helmet CSP, CORS multi-origin allowlist, double-submit CSRF (`awd_csrf` + `X-CSRF-Token`), JWT HttpOnly cookie rotation & cross-origin cookie clear, bcrypt password hashing, rate limiters, NoSQL key/operator sanitization, MIME/size-checked quarantined uploads (`cleanupUploadedFiles`), SSRF + DNS-rebinding private IP/cloud metadata blocking, RBAC `requireRole`, and IDOR scan isolation. Zero `.env` or secret values committed or exposed. If `.env` files existed in earlier distributed ZIP copies, rotate those credentials (`MONGO_URI`, `JWT_*`, `CSRF_SECRET`, `SMTP_PASS`, `GEMINI_API_KEY`, `GOOGLE_SAFE_BROWSING_API_KEY`, `VIRUSTOTAL_API_KEY`, `URLHAUS_API_KEY`, `ABUSEIPDB_API_KEY`).
@@ -55,18 +57,23 @@ Verified identical before edits and after final tests:
 | Check / Command | Exit Code | Exact Result |
 |---|---:|---|
 | `npm run lint` | `0` | Passed cleanly across backend & frontend (`0` errors) |
-| `npm run test:backend` (`vitest run --no-file-parallelism`) | `0` | `3/3` test files, `21/21` tests passed (`62.19s`) |
-| `npm run test:frontend` (`vitest run`) | `0` | `3/3` test files, `23/23` tests passed (`8.48s` inside `npm test`) |
-| `npm run test:ai` (`py -m pytest ai_engine/tests -v`) | `0` | `3/3` tests passed (`5.42s` standalone / `3.09s` in `npm test`) |
+| `npm run test:backend` (`vitest run --no-file-parallelism`) | `0` | `3/3` test files, `21/21` tests passed (`57.40s` in `npm test`) |
+| `npm run test:frontend` (`vitest run`) | `0` | `3/3` test files, `23/23` tests passed (`8.88s` in `npm test`) |
+| `npm run test:ai` (`py -m pytest ai_engine/tests -v`) | `0` | `3/3` tests passed (`3.66s` standalone / `3.47s` in `npm test`) |
 | `npm test` (`node scripts/run-all-tests.js`) | `0` | `47/47` total tests passed |
-| `npm run build` (`vite build`) | `0` | Built cleanly (`3062 modules transformed`, `14.17s`) |
-| `npm run test:e2e` (`npx playwright test`) | `0` | `3/3` Chromium E2E tests passed (`1.1m`) |
-| `npm run health` | `0` | `4/4` local endpoints `HTTP 200` (`5000/api/v1/health`, `5000/api/v1/ready`, `8000/health`, `5173/`) |
+| `npm run build` (`vite build`) | `0` | Built cleanly (`3062 modules transformed`, `16.08s`) |
+| `npm run test:e2e` (`npx playwright test`) | `0` | `3/3` Chromium E2E tests passed (`48.2s`) |
+| `npm run health` & `status-project.bat` | `0` | `4/4` local endpoints `HTTP 200` (`mode: "atlas"`, supervisor PID `10308` RUNNING, `\AI_Website_Detector_AutoStart` `Ready`) |
+| `npm --prefix backend audit --omit=dev --audit-level=critical` | `0` | `0` critical, `0` high (`2` moderate `glob` advisories under `swagger-jsdoc@6.2.8`) |
+| `npm --prefix frontend audit --omit=dev` / root `npm audit --omit=dev` | `0` | `0` vulnerabilities |
 
 ## 8. GitHub & Render Deployment Status
-- **GitHub Synchronization:** Synchronized cleanly to `https://github.com/faheemali9732-max/AI_Website_Detector.git` on branch `main` (exact release commit SHA and push verification output are reported in the final delivery message).
-- **Render Deployment Status:** **NOT DEPLOYED / BLOCKED ON EXTERNAL AUTHENTICATION.** Local workstation inspection confirmed `render` CLI is not installed (`where.exe render` empty), `~/.render` does not exist, `$env:RENDER_API_KEY` is unset, and no public `onrender.com` URL exists in the repository. If Render auto-deploy is already linked to `origin/main` in your Render dashboard, pushing to `main` triggers that workflow automatically; otherwise, deploy via Render Dashboard **New + -> Blueprint** referencing `render.yaml` and populate the secret env vars (`MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CSRF_SECRET`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `VITE_API_BASE_URL`, `VITE_SOCKET_URL`, `SMTP_*`, and security API keys).
-- **Public Website / Public API / Public HTTPS Verification:** **NOT VERIFIED** — no public URL is provisioned locally until Render Blueprint deployment is authorized and connected.
+- **GitHub Synchronization & CI:** Synchronized cleanly to `https://github.com/faheemali9732-max/AI_Website_Detector.git` on branch `main`. Previous CI Run `#4` (`be02166`) failed on `security-and-lint` Step 9 (`backend audit --omit=dev --audit-level=critical`) before this patch; this push resolves that critical audit gate (`0` critical/high) and triggers a new `main` CI run.
+- **Render Deployment Status:** **NOT DEPLOYED / BLOCKED ON EXTERNAL AUTHENTICATION.** Browser inspection of `https://dashboard.render.com` redirected to `https://dashboard.render.com/login-next` (`RENDER_LOGIN_REQUIRED`), `render` CLI is not installed locally, `~/.render` does not exist, and `$env:RENDER_API_KEY` is unset. **Exact Dashboard Steps Required From You:**
+  1. Sign in to `https://dashboard.render.com`, choose **New + -> Blueprint**, select `faheemali9732-max/AI_Website_Detector` (`main`), and apply `render.yaml`.
+  2. Populate the `sync: false` secrets on `ai-website-detector-api` (`MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CSRF_SECRET`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `SMTP_*`, and security API keys) and on `ai-website-detector-web` (`VITE_API_BASE_URL`, `VITE_SOCKET_URL`).
+  3. **Important Render Free-Tier Note:** `render.yaml` uses Render's supported `fromService` `property: hostport` for internal `AI_SERVICE_URL` (valid on Starter/paid tiers). Render Free web services cannot receive private-network traffic, so if deploying on the Free plan, override `AI_SERVICE_URL` in Render Dashboard with your deployed engine's public `https://ai-website-detector-engine.onrender.com` URL.
+- **Public Website / Public API / Public HTTPS Verification:** **NOT VERIFIED** — no public URL is live until you complete Render sign-in & Blueprint deployment.
 
 ## 9. Remaining Limitations & Final Decision
 - Live smartphone hardware rear-camera autofocus/flashlight testing over HTTPS requires testing directly on your physical phone once hosted on a public HTTPS Render URL.
