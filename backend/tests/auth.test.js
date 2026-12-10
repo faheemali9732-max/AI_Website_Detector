@@ -200,4 +200,62 @@ describe('Phase 2 Authentication & Security Flows', () => {
     expect(emailReg.body.data.deliveryStatus).toBe('provider_unavailable');
     expect(emailReg.body.data.devOtpPreview).toMatch(/^\d{6}$/);
   });
+
+  it('supports HTTPS free-tier email providers (Resend & Brevo) for Render Free compatibility and reports missing configuration honestly', async () => {
+    const axios = require('axios');
+    const config = require('../src/config/env');
+    const { sendEmail } = require('../src/providers/communicationProviders');
+
+    const prevEmail = { ...config.email };
+    const prevSmtp = { ...config.smtp };
+    const prevProd = config.isProd;
+    const origPost = axios.post;
+
+    try {
+      // Unconfigured provider reports honest unavailability
+      config.email.provider = 'auto';
+      config.email.resendApiKey = '';
+      config.email.brevoApiKey = '';
+      config.smtp.host = '';
+      config.smtp.user = '';
+      config.smtp.pass = '';
+      const unconfigured = await sendEmail({ to: 'user@gmail.com', subject: 'OTP', text: '123456', html: '<b>123456</b>' });
+      expect(unconfigured.sent).toBe(false);
+      expect(unconfigured.status).toBe('unavailable');
+
+      // Resend HTTPS API (Port 443)
+      config.isProd = true;
+      config.email.provider = 'auto';
+      config.email.from = 'AI Website Detector <verify@example.com>';
+      config.email.resendApiKey = 're_test_key_123';
+      let capturedCall = null;
+      axios.post = async (url, body, opts) => {
+        capturedCall = { url, body, opts };
+        return { data: { id: 're_msg_001' } };
+      };
+      const resendRes = await sendEmail({ to: 'user@gmail.com', subject: 'OTP Code', text: 'Code 111222', html: '<p>Code 111222</p>' });
+      expect(resendRes.sent).toBe(true);
+      expect(resendRes.provider).toBe('resend_https');
+      expect(capturedCall.url).toBe('https://api.resend.com/emails');
+      expect(capturedCall.opts.headers.Authorization).toBe('Bearer re_test_key_123');
+
+      // Brevo HTTPS API fallback when selected
+      config.email.provider = 'brevo';
+      config.email.brevoApiKey = 'xkeysib_test_456';
+      axios.post = async (url, body, opts) => {
+        capturedCall = { url, body, opts };
+        return { data: { messageId: '<brevo-123@example.com>' } };
+      };
+      const brevoRes = await sendEmail({ to: 'user@gmail.com', subject: 'OTP Code', text: 'Code 333444', html: '<p>Code 333444</p>' });
+      expect(brevoRes.sent).toBe(true);
+      expect(brevoRes.provider).toBe('brevo_https');
+      expect(capturedCall.url).toBe('https://api.brevo.com/v3/smtp/email');
+      expect(capturedCall.opts.headers['api-key']).toBe('xkeysib_test_456');
+    } finally {
+      axios.post = origPost;
+      Object.assign(config.email, prevEmail);
+      Object.assign(config.smtp, prevSmtp);
+      config.isProd = prevProd;
+    }
+  });
 });

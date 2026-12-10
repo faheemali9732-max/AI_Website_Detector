@@ -1,61 +1,170 @@
+const axios = require('axios');
 const nodemailer = require('nodemailer');
 const config = require('../config/env');
 const logger = require('../config/logger');
 const { executeProviderRequest, unavailableProvider } = require('./baseProvider');
 const { sha1Upper } = require('../security/cryptoUtils');
 
+function isResendConfigured() {
+  return Boolean(config.email?.resendApiKey);
+}
+
+function isBrevoConfigured() {
+  return Boolean(config.email?.brevoApiKey);
+}
+
 function isSmtpConfigured() {
   return Boolean(config.smtp.host && config.smtp.user && config.smtp.pass);
+}
+
+function isEmailConfigured() {
+  return isResendConfigured() || isBrevoConfigured() || isSmtpConfigured();
+}
+
+function parseFromIdentity(rawFrom = '') {
+  const clean = String(rawFrom || '').trim();
+  const match = clean.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) {
+    return { name: match[1].replace(/^["']|["']$/g, '').trim(), email: match[2].trim() };
+  }
+  return { name: 'AI Website Detector', email: clean || 'no-reply@aiwebsitedetector.local' };
 }
 
 function isTwilioConfigured() {
   return Boolean(config.twilio.accountSid && config.twilio.authToken && config.twilio.fromNumber);
 }
 
-async function sendEmail({ to, subject, html, text }) {
-  if (!isSmtpConfigured()) {
-    return {
-      sent: false,
-      provider: 'smtp',
-      status: 'unavailable',
-      reason: 'SMTP credentials are not configured.',
-    };
-  }
-
-  try {
-    const transporter = nodemailer.createTransport({
-      host: config.smtp.host,
-      port: config.smtp.port,
-      secure: config.smtp.secure,
-      auth: {
-        user: config.smtp.user,
-        pass: config.smtp.pass,
-      },
-    });
-
-    const info = await transporter.sendMail({
-      from: config.smtp.from,
-      to,
+async function sendViaResend({ to, subject, html, text }) {
+  const res = await axios.post(
+    'https://api.resend.com/emails',
+    {
+      from: config.email?.from || config.smtp.from,
+      to: [to],
       subject,
-      text,
       html,
-    });
+      text,
+    },
+    {
+      timeout: 10000,
+      headers: {
+        Authorization: `Bearer ${config.email.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+    }
+  );
+  return {
+    sent: true,
+    provider: 'resend_https',
+    status: 'ok',
+    messageId: res.data?.id || null,
+  };
+}
 
-    return {
-      sent: true,
-      provider: 'smtp',
-      status: 'ok',
-      messageId: info.messageId,
-    };
-  } catch (err) {
-    logger.error({ error: err.message }, 'SMTP email delivery failed');
+async function sendViaBrevo({ to, subject, html, text }) {
+  const sender = parseFromIdentity(config.email?.from || config.smtp.from);
+  const res = await axios.post(
+    'https://api.brevo.com/v3/smtp/email',
+    {
+      sender,
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    },
+    {
+      timeout: 10000,
+      headers: {
+        'api-key': config.email.brevoApiKey,
+        'Content-Type': 'application/json',
+      },
+    }
+  );
+  return {
+    sent: true,
+    provider: 'brevo_https',
+    status: 'ok',
+    messageId: res.data?.messageId || null,
+  };
+}
+
+async function sendViaSmtp({ to, subject, html, text }) {
+  const transporter = nodemailer.createTransport({
+    host: config.smtp.host,
+    port: config.smtp.port,
+    secure: config.smtp.secure,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+    auth: {
+      user: config.smtp.user,
+      pass: config.smtp.pass,
+    },
+  });
+
+  const info = await transporter.sendMail({
+    from: config.email?.from || config.smtp.from,
+    to,
+    subject,
+    text,
+    html,
+  });
+
+  return {
+    sent: true,
+    provider: 'smtp',
+    status: 'ok',
+    messageId: info.messageId,
+  };
+}
+
+async function sendEmail({ to, subject, html, text }) {
+  const mode = config.email?.provider || 'auto';
+  const candidates = [];
+
+  if (mode === 'resend') {
+    if (isResendConfigured()) candidates.push(['resend_https', sendViaResend]);
+  } else if (mode === 'brevo') {
+    if (isBrevoConfigured()) candidates.push(['brevo_https', sendViaBrevo]);
+  } else if (mode === 'smtp') {
+    if (isSmtpConfigured()) candidates.push(['smtp', sendViaSmtp]);
+  } else if (config.isProd) {
+    // On hosted Free plans (e.g. Render Free), outbound SMTP 25/465/587 are blocked; prefer HTTPS 443 APIs first.
+    if (isResendConfigured()) candidates.push(['resend_https', sendViaResend]);
+    if (isBrevoConfigured()) candidates.push(['brevo_https', sendViaBrevo]);
+    if (isSmtpConfigured()) candidates.push(['smtp', sendViaSmtp]);
+  } else {
+    if (isSmtpConfigured()) candidates.push(['smtp', sendViaSmtp]);
+    if (isResendConfigured()) candidates.push(['resend_https', sendViaResend]);
+    if (isBrevoConfigured()) candidates.push(['brevo_https', sendViaBrevo]);
+  }
+
+  if (candidates.length === 0) {
     return {
       sent: false,
-      provider: 'smtp',
-      status: 'error',
-      reason: err.message,
+      provider: mode === 'auto' ? 'email_unconfigured' : mode,
+      status: 'unavailable',
+      reason: 'No HTTPS email API (RESEND_API_KEY / BREVO_API_KEY) or SMTP credentials are configured.',
     };
   }
+
+  let lastError = null;
+  let lastProvider = candidates[0][0];
+  for (const [providerName, senderFn] of candidates) {
+    lastProvider = providerName;
+    try {
+      return await senderFn({ to, subject, html, text });
+    } catch (err) {
+      lastError = err.response?.data?.message || err.message;
+      logger.error({ provider: providerName, error: lastError }, 'Email delivery failed');
+    }
+  }
+
+  return {
+    sent: false,
+    provider: lastProvider,
+    status: 'error',
+    reason: lastError || 'Email delivery failed.',
+  };
 }
 
 async function sendSms({ to, body }) {
@@ -193,6 +302,9 @@ function hashPasswordForKAnonymity(rawPassword) {
 }
 
 module.exports = {
+  isEmailConfigured,
+  isResendConfigured,
+  isBrevoConfigured,
   isSmtpConfigured,
   isTwilioConfigured,
   sendEmail,

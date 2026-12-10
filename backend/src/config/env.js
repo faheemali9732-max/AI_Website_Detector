@@ -58,6 +58,12 @@ const config = {
     sameSite: process.env.COOKIE_SAME_SITE || (isProd ? 'strict' : 'lax'),
   },
   allowDevOtpPreview: !isProd && process.env.ALLOW_DEV_OTP_PREVIEW !== 'false',
+  email: {
+    provider: (process.env.EMAIL_PROVIDER || 'auto').trim().toLowerCase(),
+    from: (process.env.EMAIL_FROM || process.env.SMTP_FROM || 'AI Website Detector <no-reply@aiwebsitedetector.local>').trim(),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+  },
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT || 587),

@@ -1,7 +1,7 @@
 const config = require('../config/env');
 const { OTPVerification } = require('../models');
 const { generateSecureOtp, sha256 } = require('../security/cryptoUtils');
-const { sendEmail, sendSms, isSmtpConfigured, isTwilioConfigured } = require('../providers/communicationProviders');
+const { sendEmail, sendSms, isEmailConfigured, isTwilioConfigured } = require('../providers/communicationProviders');
 const AppError = require('../utils/AppError');
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -43,9 +43,9 @@ async function issueOtp({ userId = null, identifier, channel, purpose }) {
     expiresAt,
   });
 
-  let deliveryResult = { sent: false, provider: channel === 'email' ? 'smtp' : 'twilio', status: 'unavailable' };
+  let deliveryResult = { sent: false, provider: channel === 'email' ? 'email_unconfigured' : 'twilio', status: 'unavailable' };
 
-  if (channel === 'email' && isSmtpConfigured() && !config.isTest && !isDummyTestEmail(identifier)) {
+  if (channel === 'email' && isEmailConfigured() && !config.isTest && !isDummyTestEmail(identifier)) {
     deliveryResult = await sendEmail({
       to: identifier,
       subject: 'AI Website Detector — Security Verification Code (OTP)',

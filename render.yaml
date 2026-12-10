@@ -38,6 +38,14 @@ services:
         sync: false
       - key: URLHAUS_API_KEY
         sync: false
+      - key: EMAIL_PROVIDER
+        value: auto
+      - key: EMAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
