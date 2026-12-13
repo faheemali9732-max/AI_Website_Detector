@@ -79,6 +79,47 @@ def test_prediction_and_image_endpoints():
     })
     assert bad_mp4.status_code == 400
 
+    # Visual clone comparison endpoint (similar layout vs dissimilar layout)
+    from PIL import ImageDraw
+    ref = Image.new('RGB', (240, 160), color=(248, 250, 252))
+    d_ref = ImageDraw.Draw(ref)
+    d_ref.rectangle([0, 0, 240, 44], fill=(0, 48, 135))
+    d_ref.rectangle([30, 64, 210, 118], fill=(226, 232, 240))
+    d_ref.rectangle([70, 126, 170, 146], fill=(0, 112, 186))
+
+    clone = ref.copy()
+    d_clone = ImageDraw.Draw(clone)
+    d_clone.rectangle([10, 8, 42, 34], fill=(255, 255, 255))
+
+    other = Image.new('RGB', (240, 160), color=(15, 23, 42))
+    d_other = ImageDraw.Draw(other)
+    d_other.rectangle([0, 110, 240, 160], fill=(220, 38, 38))
+
+    def to_b64(pil_img):
+        b = io.BytesIO()
+        pil_img.save(b, format='PNG')
+        return base64.b64encode(b.getvalue()).decode('utf-8')
+
+    vc_high = client.post('/analyze/visual-compare', json={
+        'suspect_base64': to_b64(clone),
+        'reference_base64': to_b64(ref),
+        'label': 'paypal_clone_fixture',
+    })
+    assert vc_high.status_code == 200
+    high_data = vc_high.get_json()['data']
+    assert high_data['overall_similarity'] >= 0.72
+    assert high_data['layout_similarity'] >= 0.75
+
+    vc_low = client.post('/analyze/visual-compare', json={
+        'suspect_base64': to_b64(other),
+        'reference_base64': to_b64(ref),
+        'label': 'dissimilar_fixture',
+    })
+    assert vc_low.status_code == 200
+    assert vc_low.get_json()['data']['overall_similarity'] < high_data['overall_similarity']
+
+    assert client.post('/analyze/visual-compare', json={'suspect_base64': to_b64(ref)}).status_code == 400
+
 
 def test_internal_secret_enforcement(monkeypatch):
     monkeypatch.setenv('AI_INTERNAL_SECRET', 'super_secret_render_bridge_token_2026')

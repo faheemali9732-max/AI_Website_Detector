@@ -14,20 +14,6 @@ const MODE_CONFIG = {
     fieldName: 'file',
     accept: '*/*',
   },
-  image: {
-    title: 'AI Image Verification',
-    subtitle: 'Upload suspicious image and optional reference photos to compare perceptual hashes (pHash/dHash), EXIF metadata, and ELA manipulation cues.',
-    endpoint: '/scans/image',
-    fieldName: 'image',
-    accept: 'image/png,image/jpeg,image/webp,image/gif',
-  },
-  deepfake: {
-    title: 'AI Deepfake & Synthetic Media Analysis',
-    subtitle: 'Inspect media metadata and high-frequency texture variance indicators. Returns inconclusive/unavailable if validated models are absent—never claims metadata alone proves deepfakes.',
-    endpoint: '/scans/deepfake',
-    fieldName: 'media',
-    accept: 'image/png,image/jpeg,image/webp,video/mp4,video/webm',
-  },
   document: {
     title: 'AI Document, Receipt & Invoice Verification',
     subtitle: 'Upload PDFs, receipts, invoices, or offer-letter screenshots, extract text via OCR, and detect suspicious payment instructions.',
@@ -71,15 +57,6 @@ export default function MediaFileScannerPage({ mode = 'file' }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (mode === 'image' && evidenceFiles.length > 0) {
-      const fd = new FormData();
-      fd.append('evidenceCategories', JSON.stringify(evidenceFiles.map((x) => x.category)));
-      evidenceFiles.forEach((x) => fd.append('evidenceFiles', x.file));
-      if (ocrText.trim()) fd.append('ocrText', ocrText.trim());
-      dispatch(executeScan({ endpoint: cfg.endpoint, payload: fd, isFormData: true }));
-      return;
-    }
-
     if (mode !== 'document' && !selectedFile) {
       toast.error('Please select a file to upload.');
       return;
@@ -113,31 +90,19 @@ export default function MediaFileScannerPage({ mode = 'file' }) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'image' ? (
-            <ProofPhotoUpload
-              title="Upload Suspicious Image & Optional Reference Photos"
-              subtitle="Upload 1 image for EXIF/ELA forensics or 2+ images for perceptual-hash similarity comparison."
-              files={evidenceFiles}
-              onChange={setEvidenceFiles}
-              allowedCategories={['Product photo', 'Brand logo', 'Advertisement screenshot', 'Supporting document']}
-              acceptExtraMime={['image/gif']}
-              enableOcr={false}
-            />
-          ) : (
-            <label
-              className="flex flex-col items-center justify-center p-8 rounded-2xl border-2 border-dashed cursor-pointer hover:border-cyan-500/60 transition"
-              style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-            >
-              <Upload className="w-8 h-8 text-cyan-400 mb-2" />
-              <span className="text-sm font-semibold">
-                {selectedFile ? `${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)` : 'Click or drop file for quarantined inspection'}
-              </span>
-              <span className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                Max 10–20 MB • Stored outside public web root and deleted after scan
-              </span>
-              <input type="file" accept={cfg.accept} onChange={(e) => handleFileChange(e.target.files?.[0])} className="hidden" />
-            </label>
-          )}
+          <label
+            className="flex flex-col items-center justify-center p-8 rounded-2xl border-2 border-dashed cursor-pointer hover:border-cyan-500/60 transition"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          >
+            <Upload className="w-8 h-8 text-cyan-400 mb-2" />
+            <span className="text-sm font-semibold">
+              {selectedFile ? `${selectedFile.name} (${(selectedFile.size / 1024).toFixed(1)} KB)` : 'Click or drop file for quarantined inspection'}
+            </span>
+            <span className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
+              Max 10–20 MB • Stored outside public web root and deleted after scan
+            </span>
+            <input type="file" accept={cfg.accept} onChange={(e) => handleFileChange(e.target.files?.[0])} className="hidden" />
+          </label>
 
           {previewUrl && (
             <div className="p-3 rounded-xl border inline-block" style={{ borderColor: 'var(--border-subtle)' }}>

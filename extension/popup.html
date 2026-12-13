@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Website Detector</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="card">
+      <header class="header">
+        <div class="brand-row">
+          <img src="icons/icon48.png" alt="AI Website Detector" class="logo" />
+          <div>
+            <h1>AI Website Detector</h1>
+            <p class="tagline">Detect. Verify. Protect.</p>
+          </div>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="label">Active Browser Tab (Read-Only)</div>
+        <div id="tab-url" class="url-box">Checking active tab...</div>
+      </section>
+
+      <section class="panel">
+        <div class="label">Offline Structural Heuristic Check</div>
+        <div id="local-verdict" class="verdict neutral">Analyzing local URL structure...</div>
+        <ul id="local-notes" class="notes"></ul>
+      </section>
+
+      <section class="panel">
+        <label class="consent-row">
+          <input id="consent-checkbox" type="checkbox" />
+          <span>Allow sending the active URL to your AI Website Detector backend for full threat intel, SSL, and ML checks.</span>
+        </label>
+        <div class="actions">
+          <button id="scan-btn" type="button" class="btn-primary">Run Deep Cloud Scan</button>
+          <button id="open-dashboard-btn" type="button" class="btn-secondary">Open Dashboard</button>
+        </div>
+        <button id="open-report-btn" type="button" class="btn-report hidden">View Full Security Report</button>
+        <div id="backend-status" class="status-box hidden"></div>
+      </section>
+
+      <details class="panel settings-panel">
+        <summary class="label settings-summary">Backend &amp; App Endpoint Settings</summary>
+        <div class="settings-fields">
+          <label class="field-label" for="api-base-input">API Base URL</label>
+          <input id="api-base-input" type="url" class="text-input" placeholder="http://localhost:5000/api/v1" />
+          <label class="field-label" for="app-base-input">Web App URL</label>
+          <input id="app-base-input" type="url" class="text-input" placeholder="http://localhost:5173" />
+          <button id="save-settings-btn" type="button" class="btn-secondary">Save Endpoints</button>
+          <div id="settings-msg" class="settings-msg"></div>
+        </div>
+      </details>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -158,13 +158,14 @@ export default function ScanHistoryPage() {
                   <div className="text-sm font-semibold truncate">{item.target}</div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-start sm:justify-end">
                   <RiskBadge category={item.riskCategory} score={item.riskScore} />
                   <button
                     type="button"
                     onClick={() => toggleCompare(item._id)}
                     title="Select for comparison"
-                    className={`p-1.5 rounded-lg border cursor-pointer ${compareIds.includes(item._id) ? 'border-cyan-400 text-cyan-400' : ''}`}
+                    aria-label="Select for comparison"
+                    className={`p-2 sm:p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-lg border cursor-pointer ${compareIds.includes(item._id) ? 'border-cyan-400 text-cyan-400' : ''}`}
                     style={!compareIds.includes(item._id) ? { borderColor: 'var(--border-subtle)' } : undefined}
                   >
                     <GitCompare className="w-4 h-4" />
@@ -173,14 +174,15 @@ export default function ScanHistoryPage() {
                     type="button"
                     onClick={() => handleToggleFav(item._id)}
                     title="Favorite"
-                    className="p-1.5 rounded-lg border cursor-pointer"
+                    aria-label="Toggle favorite"
+                    className="p-2 sm:p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-lg border cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <Star className={`w-4 h-4 ${item.isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
                   </button>
                   <Link
                     to={`/dashboard/history/${item._id}`}
-                    className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1"
+                    className="px-3 py-2 sm:py-1.5 min-h-[36px] sm:min-h-0 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1"
                   >
                     <Eye className="w-3.5 h-3.5" /> View
                   </Link>
@@ -188,7 +190,8 @@ export default function ScanHistoryPage() {
                     type="button"
                     onClick={() => handleDelete(item._id)}
                     title="Delete"
-                    className="p-1.5 rounded-lg border text-red-400 hover:bg-red-500/10 cursor-pointer"
+                    aria-label="Delete scan report"
+                    className="p-2 sm:p-1.5 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 inline-flex items-center justify-center rounded-lg border text-red-400 hover:bg-red-500/10 cursor-pointer"
                     style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <Trash2 className="w-4 h-4" />

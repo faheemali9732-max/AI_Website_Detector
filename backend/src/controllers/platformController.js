@@ -16,9 +16,14 @@ const { evaluatePasswordStrength } = require('../security/cryptoUtils');
 const { cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
 const { processEvidenceFiles, parseStructuredEntitiesFromText } = require('../services/evidenceProcessingService');
 const { analyzeQrEvidence } = require('../services/qrEvidenceService');
-const { analyzeBarcodeIntelligence } = require('../services/barcodeIntelService');
 const { getAllProviderStatuses } = require('../providers/commerceAndAiProviders');
 const { handleAssistantChat } = require('../services/assistantService');
+const {
+  createOrUpdateMonitoredSite,
+  listMonitoredSites,
+  toggleOrDeleteMonitoredSite,
+  runMonitorCheck,
+} = require('../services/websiteMonitoringService');
 const { sendSuccess } = require('../utils/apiResponse');
 const AppError = require('../utils/AppError');
 
@@ -87,11 +92,14 @@ async function getDashboardStats(req, res, next) {
       recommendations.push('Review your high-risk scans and add suspicious domains or sellers to your Watchlist.');
     }
     if (totalScans === 0) {
-      recommendations.push('Run your first scan using the Universal AI Scanner to verify a website, link, message, or product.');
+      recommendations.push('Run your first scan using the Universal AI Scanner to verify a website, link, message, or QR code.');
     } else {
       recommendations.push('Export your verification reports in PDF, CSV, or JSON from Scan History for audit trails.');
     }
     recommendations.push('Never rely on HTTPS alone; always verify domain age, brand spelling, and payment instructions.');
+
+    const webAndLinkScans = await Scan.countDocuments({ userId, scanType: { $in: ['website', 'domain', 'link'] } });
+    const qrAndBrandScans = await Scan.countDocuments({ userId, scanType: { $in: ['qr', 'brand', 'screenshot'] } });
 
     return sendSuccess(res, {
       message: 'Dashboard statistics retrieved.',
@@ -103,6 +111,8 @@ async function getDashboardStats(req, res, next) {
           suspiciousScans: dist.Suspicious,
           highRiskScans: dist['High risk'],
           inconclusiveScans: dist.Inconclusive,
+          webAndLinkScans,
+          qrAndBrandScans,
           productChecks,
           priceComparisons,
           watchlistCount,
@@ -453,22 +463,20 @@ async function getThreatIntelFeed(req, res, next) {
 async function chatWithAssistant(req, res, next) {
   const files = Array.isArray(req.files) ? req.files : [];
   try {
-    const { message, scanId, language, ocrText = '', qrPayload = '', barcode = '' } = req.body;
-    if ((!message || !String(message).trim()) && !files.length && !ocrText.trim() && !qrPayload.trim() && !barcode.trim()) {
+    const { message, scanId, language, ocrText = '', qrPayload = '' } = req.body;
+    if ((!message || !String(message).trim()) && !files.length && !ocrText.trim() && !qrPayload.trim()) {
       throw new AppError('Message or supporting attachment is required.', 400, 'VALIDATION_ERROR');
     }
 
     let attachmentSummary = null;
-    if (files.length || ocrText.trim() || qrPayload.trim() || barcode.trim()) {
+    if (files.length || ocrText.trim() || qrPayload.trim()) {
       const ev = files.length ? await processEvidenceFiles(files, [], req.user._id) : null;
       const ocr = ocrText.trim() ? parseStructuredEntitiesFromText(ocrText) : null;
       const qr = qrPayload.trim() ? await analyzeQrEvidence({ decodedPayload: qrPayload.trim() }, req.user._id) : null;
-      const bc = barcode.trim() ? await analyzeBarcodeIntelligence({ barcode: barcode.trim() }, req.user._id) : null;
       attachmentSummary = {
         files: ev?.metadataList || [],
         ocr,
         qr: qr ? { riskScore: qr.overallRiskScore, riskCategory: qr.riskCategory, factors: qr.riskFactors, details: qr.rawDetails } : null,
-        barcode: bc || null,
       };
     }
 
@@ -490,6 +498,54 @@ async function submitFeedback(req, res, next) {
     if (!rating || !message) throw new AppError('Rating and feedback message are required.', 400, 'VALIDATION_ERROR');
     const feedback = await Feedback.create({ userId: req.user._id, scanId, category, rating, message });
     return sendSuccess(res, { statusCode: 201, message: 'Feedback submitted.', data: { feedback } });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getMonitoredSites(req, res, next) {
+  try {
+    const sites = await listMonitoredSites(req.user._id);
+    return sendSuccess(res, { message: 'Monitored sites retrieved.', data: { sites } });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function addMonitoredSite(req, res, next) {
+  try {
+    const site = await createOrUpdateMonitoredSite(req.user._id, req.body || {});
+    return sendSuccess(res, { statusCode: 201, message: 'Website monitoring scheduled.', data: { site } });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function updateMonitoredSite(req, res, next) {
+  try {
+    const site = await toggleOrDeleteMonitoredSite(req.user._id, req.params.id, {
+      action: 'toggle',
+      isActive: req.body?.isActive,
+    });
+    return sendSuccess(res, { message: 'Monitoring status updated.', data: { site } });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function triggerMonitoredSiteCheck(req, res, next) {
+  try {
+    const site = await runMonitorCheck(req.params.id, { userId: req.user._id });
+    return sendSuccess(res, { message: 'Manual website monitor check completed.', data: { site } });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function deleteMonitoredSite(req, res, next) {
+  try {
+    await toggleOrDeleteMonitoredSite(req.user._id, req.params.id, { action: 'delete' });
+    return sendSuccess(res, { message: 'Removed from website monitoring.' });
   } catch (err) {
     return next(err);
   }
@@ -518,4 +574,9 @@ module.exports = {
   getThreatIntelFeed,
   chatWithAssistant,
   submitFeedback,
+  getMonitoredSites,
+  addMonitoredSite,
+  updateMonitoredSite,
+  triggerMonitoredSiteCheck,
+  deleteMonitoredSite,
 };

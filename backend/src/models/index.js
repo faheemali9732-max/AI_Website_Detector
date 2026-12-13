@@ -13,6 +13,7 @@ module.exports = {
   PriceComparison: require('./PriceComparison'),
   PriceHistory: require('./PriceHistory'),
   Watchlist: require('./Watchlist'),
+  MonitoredSite: require('./MonitoredSite'),
   PhoneReport: require('./PhoneReport'),
   ScamReport: require('./ScamReport'),
   Notification: require('./Notification'),

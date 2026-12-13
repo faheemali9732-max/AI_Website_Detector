@@ -135,10 +135,10 @@ export default function AssistantPage() {
 
   return (
     <div className="space-y-4">
-      <div className="surface-card p-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="surface-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold flex items-center gap-2">
-            <Bot className="w-6 h-6 text-cyan-400" /> AI Security Assistant
+            <Bot className="w-6 h-6 text-cyan-400 shrink-0" /> AI Security Assistant
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
             Attach screenshots, product photos, QR codes, or documents. Untrusted inputs are sandboxed against prompt injection.
@@ -148,7 +148,7 @@ export default function AssistantPage() {
           aria-label="Attach scan context"
           value={selectedScanId}
           onChange={(e) => setSelectedScanId(e.target.value)}
-          className="px-3 py-2 rounded-xl border text-xs max-w-xs"
+          className="px-3 py-2 rounded-xl border text-xs w-full sm:w-auto sm:max-w-xs min-w-0"
           style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
         >
           <option value="">General Cybersecurity Mode</option>
@@ -167,7 +167,7 @@ export default function AssistantPage() {
             key={qp}
             type="button"
             onClick={() => sendPrompt(qp)}
-            className="text-xs px-3 py-1.5 rounded-full border hover:border-cyan-400 transition cursor-pointer"
+            className="text-xs px-3 py-2 sm:py-1.5 rounded-full border hover:border-cyan-400 transition cursor-pointer text-left max-w-full break-words"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
           >
             {qp}
@@ -176,11 +176,11 @@ export default function AssistantPage() {
       </div>
 
       {/* Chat Transcript */}
-      <div className="surface-card p-5 space-y-4 min-h-[360px] max-h-[500px] overflow-y-auto">
+      <div className="surface-card p-4 sm:p-5 space-y-4 min-h-[320px] sm:min-h-[360px] max-h-[500px] overflow-y-auto">
         {messages.map((m, idx) => (
           <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-2xl p-4 rounded-2xl text-sm whitespace-pre-wrap ${
+              className={`max-w-full sm:max-w-2xl p-3.5 sm:p-4 rounded-2xl text-sm whitespace-pre-wrap break-words min-w-0 ${
                 m.role === 'user' ? 'bg-blue-600 text-white' : 'border'
               }`}
               style={m.role !== 'user' ? { backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' } : undefined}
@@ -226,14 +226,15 @@ export default function AssistantPage() {
           e.preventDefault();
           sendPrompt();
         }}
-        className="flex gap-2"
+        className="flex items-center gap-2 w-full min-w-0"
       >
         <button
           type="button"
           onClick={() => setShowAttach((v) => !v)}
-          className={`px-3.5 py-3 rounded-xl border text-sm inline-flex items-center gap-1 cursor-pointer ${showAttach ? 'border-cyan-400 text-cyan-400' : ''}`}
+          className={`px-3 sm:px-3.5 py-2.5 sm:py-3 rounded-xl border text-sm inline-flex items-center justify-center shrink-0 cursor-pointer ${showAttach ? 'border-cyan-400 text-cyan-400' : ''}`}
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: showAttach ? undefined : 'var(--border-subtle)' }}
           title="Attach evidence photo, screenshot, QR, or document"
+          aria-label="Attach evidence photo, screenshot, QR, or document"
         >
           <Paperclip className="w-4 h-4" />
         </button>
@@ -242,13 +243,13 @@ export default function AssistantPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about a scan result, attached screenshot, QR code, or scam message..."
-          className="flex-1 px-4 py-3 rounded-xl border text-sm"
+          className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border text-sm"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         />
         <button
           type="submit"
           disabled={sending}
-          className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+          className="px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm inline-flex items-center gap-1.5 sm:gap-2 shrink-0 cursor-pointer"
         >
           <Send className="w-4 h-4" /> Send
         </button>

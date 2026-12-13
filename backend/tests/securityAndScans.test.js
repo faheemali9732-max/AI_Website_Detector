@@ -90,7 +90,7 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
     await agent.get(`/api/v1/scans/${adminScanId}/export?format=json`).expect(403);
   });
 
-  it('runs website, product, price, phone, email, password-check, and export contracts', async () => {
+  it('runs website, shopping, email, phone, and export contracts, and confirms 8 removed endpoints return 404', async () => {
     const { agent, csrfToken } = await createAndLoginUser('scanner@example.com');
 
     const siteRes = await agent
@@ -101,38 +101,46 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
     expect(siteRes.body.data.scan.riskScore).toBeGreaterThanOrEqual(46);
     expect(siteRes.body.data.result.riskFactors.some((f) => f.code === 'BRAND_IMPERSONATION')).toBe(true);
 
-    const prodRes = await agent
-      .post('/api/v1/scans/product')
+    const shopRes = await agent
+      .post('/api/v1/scans/shopping')
       .set('X-CSRF-Token', csrfToken)
       .send({
-        productName: 'Luxury Watch 1:1 Copy',
-        brandName: 'Rolex',
-        barcode: '123456789012',
-        listedPrice: 40,
-        referencePrice: 500,
+        storeUrl: 'http://flash-deals-outlet.tk',
+        storeName: 'Discount Outlets',
+        discountClaimPercent: 85,
+        paymentMethodsText: 'crypto only',
       })
       .expect(200);
-    expect(prodRes.body.data.result.rawDetails.verdict).toBe('High counterfeit risk');
+    expect(shopRes.body.data.result.riskFactors.some((f) => f.code === 'UNPROTECTED_PAYMENT_ONLY')).toBe(true);
 
-    const priceRes = await agent
-      .post('/api/v1/scans/price')
+    const phoneRes = await agent
+      .post('/api/v1/scans/phone')
       .set('X-CSRF-Token', csrfToken)
-      .send({
-        query: 'Wireless Earbuds Pro',
-        listedPrice: 15,
-        originalClaimedPrice: 120,
-        referencePrice: 60,
-        currency: 'USD',
-      })
+      .send({ phoneNumber: '+923001234567' })
       .expect(200);
-    expect(priceRes.body.data.result.rawDetails.fakeDiscountFlag).toBe(true);
+    expect(phoneRes.body.success).toBe(true);
 
-    const passRes = await agent
-      .post('/api/v1/scans/password-check')
+    const breachRes = await agent
+      .post('/api/v1/scans/breach')
       .set('X-CSRF-Token', csrfToken)
-      .send({ password: 'weak', checkCompromised: false })
+      .send({ email: 'user@example.com' })
       .expect(200);
-    expect(passRes.body.data.result.rawDetails.strengthLabel).toBe('Weak');
+    expect(breachRes.body.success).toBe(true);
+
+    // Verify all 8 removed endpoints cleanly return HTTP 404
+    for (const removedPath of [
+      '/api/v1/scans/product',
+      '/api/v1/scans/barcode',
+      '/api/v1/scans/lookup-product',
+      '/api/v1/scans/price',
+      '/api/v1/scans/fakenews',
+      '/api/v1/scans/image',
+      '/api/v1/scans/deepfake',
+      '/api/v1/scans/password-check',
+    ]) {
+      const deadRes = await agent.post(removedPath).set('X-CSRF-Token', csrfToken).send({});
+      expect(deadRes.status).toBe(404);
+    }
 
     // CSV export works
     const csvRes = await agent.get(`/api/v1/scans/${siteRes.body.data.scan._id}/export?format=csv`).expect(200);

@@ -1,5 +1,3 @@
-import { createWorker } from 'tesseract.js';
-
 const KNOWN_BRANDS = [
   'Sony', 'Apple', 'Samsung', 'Nike', 'Adidas', 'Puma', 'Dyson', 'Rolex',
   'Omega', 'Casio', 'Gucci', 'Chanel', 'Dior', 'Logitech', 'Nestle',
@@ -96,6 +94,7 @@ export async function extractTextWithOcr(fileOrBlob, { lang = 'eng', onProgress 
   }
   let worker = null;
   try {
+    const { createWorker } = await import('tesseract.js');
     worker = await createWorker(lang, 1, {
       logger: (m) => {
         if (m.status === 'recognizing text' && typeof m.progress === 'number' && onProgress) {

@@ -8,24 +8,18 @@ import {
   Sparkles,
   Globe,
   Link2,
-  PackageCheck,
-  TrendingUp,
   ShoppingCart,
   Phone,
   Mail,
   MessageSquareWarning,
   QrCode,
   FileSearch,
-  Image as ImageIcon,
-  ScanFace,
   Share2,
-  Newspaper,
   Briefcase,
   Coins,
   CreditCard,
   Server,
   DatabaseZap,
-  KeyRound,
   Bot,
   Flag,
   Bookmark,
@@ -50,6 +44,8 @@ import {
   Award,
   Monitor,
   StarHalf,
+  MapPin,
+  Activity,
 } from 'lucide-react';
 import BrandLogo from '../components/common/BrandLogo';
 import { logoutUser } from '../redux/slices/authSlice';
@@ -75,6 +71,8 @@ const NAV_CATEGORIES = [
       { to: '/dashboard/website', label: 'Website Detector', icon: Globe },
       { to: '/dashboard/link', label: 'Link Detector', icon: Link2 },
       { to: '/dashboard/domain', label: 'Domain Intelligence', icon: Server },
+      { to: '/dashboard/geolocation', label: 'IP & Geo-Location', icon: MapPin },
+      { to: '/dashboard/monitoring', label: 'Website Monitoring', icon: Activity },
       { to: '/dashboard/brand', label: 'Brand Impersonation', icon: Award },
       { to: '/dashboard/screenshot', label: 'Screenshot Analysis', icon: Monitor },
       { to: '/dashboard/payment', label: 'Payment Safety', icon: CreditCard },
@@ -82,11 +80,8 @@ const NAV_CATEGORIES = [
   },
   {
     id: 'commerce',
-    title: 'Shopping & Prices',
+    title: 'Shopping & Reviews',
     items: [
-      { to: '/dashboard/product', label: 'Product Verification', icon: PackageCheck },
-      { to: '/dashboard/barcode', label: 'Barcode & GS1 Scanner', icon: QrCode },
-      { to: '/dashboard/price', label: 'Price Intelligence', icon: TrendingUp },
       { to: '/dashboard/shopping', label: 'Shopping Scam Detector', icon: ShoppingCart },
       { to: '/dashboard/reviews', label: 'Fake Review Detector', icon: StarHalf },
     ],
@@ -100,20 +95,16 @@ const NAV_CATEGORIES = [
       { to: '/dashboard/message', label: 'SMS & WhatsApp Scanner', icon: MessageSquareWarning },
       { to: '/dashboard/conversation', label: 'Conversation Analyzer', icon: MessageCircleWarning },
       { to: '/dashboard/breach', label: 'Data Breach Checker', icon: DatabaseZap },
-      { to: '/dashboard/password', label: 'Password Security', icon: KeyRound },
     ],
   },
   {
     id: 'media',
-    title: 'Media, Files & Fraud',
+    title: 'QR, Files & Fraud',
     items: [
       { to: '/dashboard/qr', label: 'QR Code Scanner', icon: QrCode },
       { to: '/dashboard/file', label: 'File Scanner', icon: FileSearch },
-      { to: '/dashboard/image', label: 'Image Verification', icon: ImageIcon },
-      { to: '/dashboard/deepfake', label: 'Deepfake Analysis', icon: ScanFace },
       { to: '/dashboard/document', label: 'Document Fraud', icon: FileCheck2 },
       { to: '/dashboard/social', label: 'Social Media Scanner', icon: Share2 },
-      { to: '/dashboard/fakenews', label: 'Fake News Checker', icon: Newspaper },
       { to: '/dashboard/job', label: 'Job Scam Detector', icon: Briefcase },
       { to: '/dashboard/investment', label: 'Investment Scam Detector', icon: Coins },
     ],
@@ -210,7 +201,7 @@ export default function DashboardLayout() {
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg hover:bg-slate-800/50 cursor-pointer"
+          className="lg:hidden p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg hover:bg-slate-800/50 cursor-pointer"
           aria-label="Close navigation menu"
         >
           <X className="w-5 h-5" />
@@ -349,11 +340,11 @@ export default function DashboardLayout() {
             <span className="text-sm font-semibold hidden sm:inline">AI Website Detector</span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={handleToggleLanguage}
-              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800/40 cursor-pointer"
+              className="px-2.5 py-2 lg:py-1.5 min-h-[38px] lg:min-h-0 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800/40 cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)' }}
               title="Switch Language (English / Urdu)"
             >
@@ -365,7 +356,7 @@ export default function DashboardLayout() {
               type="button"
               onClick={() => dispatch(toggleTheme())}
               aria-label="Toggle dark/light theme"
-              className="p-2 rounded-lg border hover:bg-slate-800/40 cursor-pointer"
+              className="p-2.5 lg:p-2 min-h-[38px] min-w-[38px] lg:min-h-0 lg:min-w-0 inline-flex items-center justify-center rounded-lg border hover:bg-slate-800/40 cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               {mode === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-500" />}
@@ -373,7 +364,7 @@ export default function DashboardLayout() {
 
             <Link
               to="/dashboard/notifications"
-              className="relative p-2 rounded-lg border hover:bg-slate-800/40"
+              className="relative p-2.5 lg:p-2 min-h-[38px] min-w-[38px] lg:min-h-0 lg:min-w-0 inline-flex items-center justify-center rounded-lg border hover:bg-slate-800/40"
               style={{ borderColor: 'var(--border-subtle)' }}
               aria-label="Notifications"
             >

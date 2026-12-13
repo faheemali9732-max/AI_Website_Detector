@@ -93,8 +93,8 @@ export default function BarcodeQrScannerModal({
   onClose,
   onDetected,
   onCapturedPhoto,
-  title = 'Live QR & Barcode Scanner',
-  scanMode = 'all',
+  title = 'Live QR Code Scanner',
+  scanMode = 'qr',
   continuousMode = false,
   onToggleContinuous,
   duplicateCooldownMs = 3500,
@@ -662,15 +662,15 @@ export default function BarcodeQrScannerModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-      <div ref={modalBoxRef} className="surface-card max-w-2xl w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 sm:p-4">
+      <div ref={modalBoxRef} className="surface-card max-w-2xl w-full p-4 sm:p-5 space-y-4 max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-base font-bold">{title}</h3>
             <div className="text-[11px] font-mono text-cyan-400">Status: {stage}</div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onToggleContinuous && (
               <button
                 type="button"

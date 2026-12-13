@@ -159,3 +159,92 @@ def decode_base64_image(b64_str: str) -> bytes:
     if ',' in b64_str:
         b64_str = b64_str.split(',', 1)[1]
     return base64.b64decode(b64_str)
+
+
+def _hash_similarity(hash_a, hash_b, bits: int = 64) -> float:
+    dist = int(hash_a - hash_b)
+    return round(max(0.0, min(1.0, 1.0 - (dist / float(bits)))), 4)
+
+
+def _layout_similarity(img_a: Image.Image, img_b: Image.Image) -> float:
+    grid_a = np.asarray(img_a.convert('L').resize((32, 32), Image.Resampling.BILINEAR), dtype=np.float32).flatten()
+    grid_b = np.asarray(img_b.convert('L').resize((32, 32), Image.Resampling.BILINEAR), dtype=np.float32).flatten()
+
+    std_a = float(np.std(grid_a))
+    std_b = float(np.std(grid_b))
+    if std_a < 1e-3 and std_b < 1e-3:
+        # Solid color blocks: compare mean intensity closely
+        diff = abs(float(np.mean(grid_a)) - float(np.mean(grid_b))) / 255.0
+        return round(max(0.0, 1.0 - diff), 4)
+    if std_a < 1e-3 or std_b < 1e-3:
+        return 0.15
+
+    norm_a = (grid_a - np.mean(grid_a)) / std_a
+    norm_b = (grid_b - np.mean(grid_b)) / std_b
+    corr = float(np.dot(norm_a, norm_b) / len(norm_a))
+    return round(max(0.0, min(1.0, (corr + 1.0) / 2.0)), 4)
+
+
+def _palette_similarity(img_a: Image.Image, img_b: Image.Image) -> float:
+    def color_hist(img: Image.Image) -> np.ndarray:
+        small = np.asarray(img.convert('RGB').resize((64, 64), Image.Resampling.BILINEAR), dtype=np.uint8)
+        quant = (small[:, :, 0] // 32) * 64 + (small[:, :, 1] // 32) * 8 + (small[:, :, 2] // 32)
+        hist = np.bincount(quant.flatten(), minlength=512).astype(np.float64)
+        total = float(np.sum(hist))
+        return hist / total if total > 0 else hist
+
+    hist_a = color_hist(img_a)
+    hist_b = color_hist(img_b)
+    bhattacharyya = float(np.sum(np.sqrt(hist_a * hist_b)))
+    return round(max(0.0, min(1.0, bhattacharyya)), 4)
+
+
+def _crop_header_region(img: Image.Image) -> Image.Image:
+    w, h = img.size
+    header_h = max(16, int(h * 0.34))
+    return img.crop((0, 0, max(16, w), min(h, header_h)))
+
+
+def compare_visual_images(suspect_bytes: bytes, reference_bytes: bytes, label: str = '') -> dict:
+    suspect_img = Image.open(io.BytesIO(suspect_bytes)).convert('RGB')
+    reference_img = Image.open(io.BytesIO(reference_bytes)).convert('RGB')
+
+    phash_s = imagehash.phash(suspect_img)
+    phash_r = imagehash.phash(reference_img)
+    dhash_s = imagehash.dhash(suspect_img)
+    dhash_r = imagehash.dhash(reference_img)
+
+    phash_sim = _hash_similarity(phash_s, phash_r, 64)
+    dhash_sim = _hash_similarity(dhash_s, dhash_r, 64)
+    layout_sim = _layout_similarity(suspect_img, reference_img)
+    palette_sim = _palette_similarity(suspect_img, reference_img)
+
+    header_s = _crop_header_region(suspect_img)
+    header_r = _crop_header_region(reference_img)
+    logo_phash = _hash_similarity(imagehash.phash(header_s), imagehash.phash(header_r), 64)
+    logo_dhash = _hash_similarity(imagehash.dhash(header_s), imagehash.dhash(header_r), 64)
+    logo_palette = _palette_similarity(header_s, header_r)
+    logo_region_sim = round((logo_phash * 0.4) + (logo_dhash * 0.3) + (logo_palette * 0.3), 4)
+
+    overall_sim = round(
+        (phash_sim * 0.22)
+        + (dhash_sim * 0.18)
+        + (layout_sim * 0.25)
+        + (logo_region_sim * 0.20)
+        + (palette_sim * 0.15),
+        4,
+    )
+
+    return {
+        'label': label or 'visual_comparison',
+        'suspect_dimensions': {'width': suspect_img.size[0], 'height': suspect_img.size[1]},
+        'reference_dimensions': {'width': reference_img.size[0], 'height': reference_img.size[1]},
+        'phash_similarity': phash_sim,
+        'dhash_similarity': dhash_sim,
+        'layout_similarity': layout_sim,
+        'logo_region_similarity': logo_region_sim,
+        'palette_similarity': palette_sim,
+        'overall_similarity': overall_sim,
+        'methods': ['perceptual_phash', 'gradient_dhash', 'spatial_luminance_layout', 'header_logo_region', 'rgb_bhattacharyya_palette'],
+        'model_version': 'cv-visual-clone-1.0',
+    }

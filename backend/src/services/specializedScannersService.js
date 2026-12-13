@@ -4,99 +4,10 @@ const crypto = require('crypto');
 const { checkVirusTotalFileHash } = require('../providers/threatIntelProviders');
 const {
   checkEmailBreaches,
-  checkCompromisedPasswordPrefix,
-  hashPasswordForKAnonymity,
 } = require('../providers/communicationProviders');
-const { queryFactCheck } = require('../providers/commerceAndAiProviders');
-const { evaluatePasswordStrength } = require('../security/cryptoUtils');
 const { analyzeWebsite, detectBrandImpersonation } = require('./websiteIntelService');
 const { analyzeLink } = require('./linkScannerService');
-const { callAiEngine } = require('./aiEngineClient');
 const { buildExplainableReport } = require('./riskScoringService');
-const AppError = require('../utils/AppError');
-
-async function analyzeFakeNews({ claimText = '', articleUrl = '' }, userId = null) {
-  const factors = [];
-  const dataSources = ['local_claim_analyzer'];
-  const limitations = ['Automated claim verification relies on external fact-checking registries and cannot verify novel breaking news independently.'];
-
-  let fetchedArticle = null;
-  if (articleUrl) {
-    const webReport = await analyzeWebsite(articleUrl, userId);
-    fetchedArticle = webReport.rawDetails;
-    if (webReport.overallRiskScore >= 46) {
-      factors.push({
-        code: 'UNRELIABLE_SOURCE_DOMAIN',
-        title: 'Submitted Article Domain Has Elevated Risk Signals',
-        severity: 'high',
-        weight: 22,
-        evidence: `Source domain "${webReport.rawDetails.domain}" scored ${webReport.overallRiskScore}/100 on website trust checks.`,
-        source: 'website_analyzer',
-      });
-    }
-  }
-
-  const text = (claimText || fetchedArticle?.htmlAnalysis?.title || '').trim();
-  const sensationalRegex = /\b(shocking truth|100% cure|secret they hide|miracle|share before deleted|breaking leaked|banned video)\b/i;
-  if (sensationalRegex.test(text)) {
-    factors.push({
-      code: 'SENSATIONALIST_FRAMING',
-      title: 'Sensationalist or Viral Manipulation Language',
-      severity: 'medium',
-      weight: 18,
-      evidence: 'Text contains high-arousal clickbait or urgency framing commonly seen in misinformation.',
-      source: 'local_claim_analyzer',
-    });
-  }
-
-  let factCheckRes = { status: 'unavailable', data: null, reason: 'No claim text provided.' };
-  if (text.length >= 10) {
-    factCheckRes = await queryFactCheck(text.slice(0, 200), userId);
-    if (factCheckRes.status === 'ok') {
-      dataSources.push('google_fact_check');
-    } else {
-      limitations.push(`Fact-check registry: ${factCheckRes.reason}`);
-    }
-  }
-
-  let verdict = 'Insufficiently verified';
-  const claims = factCheckRes.data?.claims || [];
-  if (claims.length > 0) {
-    const ratings = claims.flatMap((c) => c.reviews.map((r) => String(r.rating || '').toLowerCase()));
-    const falseHits = ratings.filter((r) => /false|fake|misleading|incorrect|pants on fire|altered/.test(r)).length;
-    const trueHits = ratings.filter((r) => /true|accurate|correct|verified/.test(r)).length;
-    if (falseHits > 0 && trueHits > 0) verdict = 'Disputed';
-    else if (falseHits > 0) {
-      verdict = 'Contradicted';
-      factors.push({
-        code: 'FACT_CHECK_CONTRADICTED',
-        title: 'Contradicted by Published Fact-Check Reviews',
-        severity: 'critical',
-        weight: 45,
-        evidence: `${falseHits} fact-check review(s) rated matching claims as false or misleading.`,
-        source: 'google_fact_check',
-      });
-    } else if (trueHits > 0) {
-      verdict = 'Supported';
-    }
-  }
-
-  const inconclusive = verdict === 'Insufficiently verified' && factors.length === 0;
-  return buildExplainableReport({
-    factors,
-    inconclusive,
-    detectionMethods: ['claim_extraction', 'sensationalism_nlp', 'fact_check_api_lookup'],
-    dataSources,
-    limitations,
-    providerStatuses: { googleFactCheck: factCheckRes.status },
-    rawDetails: {
-      extractedClaim: text,
-      verdict,
-      citations: claims,
-      articleSummary: fetchedArticle ? { domain: fetchedArticle.domain, title: fetchedArticle.htmlAnalysis?.title } : null,
-    },
-  });
-}
 
 async function analyzeSocialScam({ contentText = '', profileOrPostUrl = '' }, userId = null) {
   const factors = [];
@@ -371,56 +282,6 @@ async function analyzeDataBreach({ email }, userId = null) {
   });
 }
 
-async function analyzePasswordSecurity({ password, checkCompromised = true }, userId = null) {
-  const strength = evaluatePasswordStrength(password);
-  const factors = [];
-  const limitations = [];
-  let pwnedResult = null;
-
-  if (!strength.valid) {
-    factors.push({
-      code: 'WEAK_PASSWORD_COMPLEXITY',
-      title: 'Password Fails Complexity Standards',
-      severity: 'high',
-      weight: 35,
-      evidence: `Password strength rated "${strength.label}" (${strength.score}/100).`,
-      source: 'password_strength_analyzer',
-    });
-  }
-
-  if (checkCompromised) {
-    const { prefix, suffix } = hashPasswordForKAnonymity(password);
-    pwnedResult = await checkCompromisedPasswordPrefix(prefix, suffix, userId);
-    if (pwnedResult.status === 'ok' && pwnedResult.data?.compromised) {
-      factors.push({
-        code: 'COMPROMISED_PASSWORD',
-        title: 'Password Appears in Public Breach Corpus',
-        severity: 'critical',
-        weight: 60,
-        evidence: `Hash-prefix k-anonymity check matched ${pwnedResult.data.exposureCount.toLocaleString()} historical breach occurrences.`,
-        source: 'hibp_pwned_passwords',
-      });
-    } else if (pwnedResult.status !== 'ok') {
-      limitations.push(`Compromised password lookup: ${pwnedResult.reason}`);
-    }
-  }
-
-  // NEVER store raw password in rawDetails!
-  return buildExplainableReport({
-    factors,
-    detectionMethods: ['entropy_and_complexity_check', 'k_anonymity_sha1_prefix_check'],
-    dataSources: ['local_password_toolkit', ...(pwnedResult?.status === 'ok' ? ['hibp_pwned_passwords'] : [])],
-    limitations: ['Raw passwords are never stored, logged, or transmitted to external APIs.'],
-    providerStatuses: { pwnedPasswords: pwnedResult?.status || 'skipped' },
-    rawDetails: {
-      strengthScore: strength.score,
-      strengthLabel: strength.label,
-      checks: strength.checks,
-      compromisedCheck: pwnedResult?.data || null,
-    },
-  });
-}
-
 async function analyzeQuarantinedFile(file, { externalLookupConsent = false } = {}, userId = null) {
   const buf = await fs.promises.readFile(file.path);
   const sha256Hash = crypto.createHash('sha256').update(buf).digest('hex');
@@ -495,127 +356,6 @@ async function analyzeQuarantinedFile(file, { externalLookupConsent = false } = 
   });
 }
 
-async function analyzeImageOrDeepfake(file, mode = 'image') {
-  const buf = await fs.promises.readFile(file.path);
-  const ext = path.extname(file.originalname || '').toLowerCase();
-  const mime = String(file.mimetype || '').toLowerCase();
-  const isVideo = mime === 'video/mp4' || mime === 'video/webm' || ['.mp4', '.webm'].includes(ext);
-
-  if (mode === 'image' && isVideo) {
-    throw new AppError('MP4/WEBM videos are not supported on /scans/image. Use /scans/deepfake for video analysis.', 400, 'INVALID_FILE_TYPE');
-  }
-
-  if (mode === 'deepfake' && isVideo) {
-    const validMp4 = buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp';
-    const validWebm = buf.length >= 4 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
-    if ((mime === 'video/mp4' || ext === '.mp4') && !validMp4) {
-      throw new AppError('Invalid MP4 container header: missing ISO Base Media ftyp box.', 400, 'INVALID_MEDIA_FORMAT');
-    }
-    if ((mime === 'video/webm' || ext === '.webm') && !validWebm) {
-      throw new AppError('Invalid WEBM container header: missing EBML magic signature.', 400, 'INVALID_MEDIA_FORMAT');
-    }
-  }
-
-  const base64 = buf.toString('base64');
-  const endpoint = mode === 'deepfake' ? '/analyze/deepfake' : '/analyze/image';
-  const aiRes = await callAiEngine(endpoint, { image_base64: base64, filename: file.originalname, mime_type: file.mimetype }, 10000);
-
-  if (aiRes.httpStatus === 400) {
-    throw new AppError(aiRes.reason || 'Unsupported or malformed media file format.', 400, 'INVALID_MEDIA_FORMAT');
-  }
-
-  const factors = [];
-  const limitations = [
-    mode === 'deepfake'
-      ? 'Synthetic media scores are probabilistic indicators only and never identify private individuals or prove intent.'
-      : 'Image metadata and perceptual hashes cannot independently prove physical product authenticity.',
-  ];
-
-  if (!aiRes.available) {
-    limitations.push(`Python AI Engine unavailable: ${aiRes.reason}`);
-    return buildExplainableReport({
-      factors: [],
-      inconclusive: true,
-      detectionMethods: [isVideo ? 'video_container_header_check' : 'image_metadata_inspection'],
-      dataSources: [],
-      limitations,
-      providerStatuses: { pythonAiEngine: aiRes.status },
-      rawDetails: { filename: file.originalname, mimeType: file.mimetype, sizeBytes: file.size, isVideo },
-    });
-  }
-
-  const d = aiRes.data;
-  if (d.opencv_used === false) {
-    limitations.push('OpenCV (cv2) is not installed on the Python AI service; NumPy/Pillow fallback forensics were applied.');
-  }
-
-  if (d.video_metadata_only) {
-    if (d.editor_markers?.length) {
-      factors.push({
-        code: 'VIDEO_ENCODER_METADATA_MARKERS',
-        title: 'Video Container References Editing / Generative Software Markers',
-        severity: 'info',
-        weight: 0,
-        evidence: `Container metadata references software/tool markers: ${d.editor_markers.join(', ')}. Frame-level deepfake inference was not run.`,
-        source: 'python_cv_engine',
-      });
-    }
-    limitations.push('MP4/WEBM frame extraction and temporal neural deepfake models are unavailable; returning inconclusive container inspection only without fabricating predictions.');
-    return buildExplainableReport({
-      factors,
-      inconclusive: true,
-      detectionMethods: ['video_container_metadata_inspection'],
-      dataSources: ['python_cv_engine'],
-      modelVersion: d.model_version || 'container-forensics-1.0',
-      limitations,
-      providerStatuses: { pythonAiEngine: 'ok' },
-      rawDetails: d,
-    });
-  }
-
-  if (typeof d.anomaly_score === 'number') {
-    if (d.anomaly_score >= 45) {
-      factors.push({
-        code: mode === 'deepfake' ? 'SYNTHETIC_MEDIA_INDICATORS' : 'IMAGE_MANIPULATION_INDICATORS',
-        title: mode === 'deepfake' ? 'Elevated Synthetic / Manipulation Signal' : 'Image Forensics Anomaly Detected',
-        severity: d.anomaly_score >= 70 ? 'high' : 'medium',
-        weight: Math.min(60, Math.round(d.anomaly_score * 0.7)),
-        evidence: d.indicators?.join(' ') || d.summary || 'Image frequency/noise/EXIF analysis detected elevated manipulation indicators.',
-        source: 'python_cv_engine',
-      });
-    } else if (d.anomaly_score >= 25) {
-      factors.push({
-        code: mode === 'deepfake' ? 'MODERATE_SYNTHETIC_HEURISTIC_CUES' : 'MODERATE_CV_FORENSIC_CUES',
-        title: `CV Forensic Heuristic Cues (Score ${d.anomaly_score}/95)`,
-        severity: 'low',
-        weight: Math.round(d.anomaly_score * 0.35),
-        evidence: d.indicators?.join(' ') || d.summary || 'Computer vision heuristics noted low-grade texture or metadata anomalies.',
-        source: 'python_cv_engine',
-      });
-    } else if (d.anomaly_score > 0 && d.indicators?.length) {
-      factors.push({
-        code: 'IMAGE_METADATA_NOTICE',
-        title: `Image Forensics Metadata Note (Score ${d.anomaly_score}/95)`,
-        severity: 'info',
-        weight: Math.round(d.anomaly_score * 0.25),
-        evidence: d.indicators.join(' '),
-        source: 'python_cv_engine',
-      });
-    }
-  }
-
-  return buildExplainableReport({
-    factors,
-    inconclusive: false,
-    detectionMethods: ['exif_metadata_extraction', 'perceptual_phash', 'cv_noise_frequency_analysis'],
-    dataSources: ['python_cv_engine'],
-    modelVersion: d.model_version || 'cv-forensics-1.0',
-    limitations,
-    providerStatuses: { pythonAiEngine: 'ok' },
-    rawDetails: d,
-  });
-}
-
 async function analyzeQrPayload({ decodedPayload }, userId = null) {
   const trimmed = String(decodedPayload || '').trim();
   const isUrl = /^https?:\/\//i.test(trimmed);
@@ -652,7 +392,6 @@ async function analyzeQrPayload({ decodedPayload }, userId = null) {
 }
 
 module.exports = {
-  analyzeFakeNews,
   analyzeSocialScam,
   analyzeJobScam,
   analyzeInvestmentScam,
@@ -660,8 +399,6 @@ module.exports = {
   analyzeBrandImpersonation,
   analyzeDocumentFraud,
   analyzeDataBreach,
-  analyzePasswordSecurity,
   analyzeQuarantinedFile,
-  analyzeImageOrDeepfake,
   analyzeQrPayload,
 };

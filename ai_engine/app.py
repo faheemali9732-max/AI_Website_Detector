@@ -9,7 +9,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config.settings import AI_ENGINE_HOST, AI_ENGINE_PORT, FRONTEND_URL
 from prediction.predictor import ModelRegistry
-from services.image_forensics import analyze_image_bytes, analyze_video_container_bytes, decode_base64_image
+from services.image_forensics import (
+    analyze_image_bytes,
+    analyze_video_container_bytes,
+    compare_visual_images,
+    decode_base64_image,
+)
 
 
 def create_app(model_dir: Path = None) -> Flask:
@@ -37,7 +42,7 @@ def create_app(model_dir: Path = None) -> Flask:
             'service': 'AI Website Detector — Python AI Engine (API Microservice)',
             'message': f'This port serves the Python AI inference API. Open the React web interface at {FRONTEND_URL}/',
             'frontend_url': FRONTEND_URL,
-            'endpoints': ['/health', '/models/info', '/predict/url', '/predict/message', '/predict/review', '/analyze/image', '/analyze/deepfake'],
+            'endpoints': ['/health', '/models/info', '/predict/url', '/predict/message', '/predict/review', '/analyze/image', '/analyze/deepfake', '/analyze/visual-compare'],
         })
 
     @app.get('/favicon.ico')
@@ -127,6 +132,22 @@ def create_app(model_dir: Path = None) -> Flask:
             return jsonify({'success': True, 'data': data})
         except Exception as exc:
             return jsonify({'success': False, 'error': f'Invalid media input: {exc}'}), 400
+
+    @app.post('/analyze/visual-compare')
+    def analyze_visual_compare():
+        body = request.get_json(silent=True) or {}
+        suspect_b64 = body.get('suspect_base64')
+        reference_b64 = body.get('reference_base64')
+        label = str(body.get('label') or '').strip()[:80]
+        if not suspect_b64 or not reference_b64:
+            return jsonify({'success': False, 'error': 'Fields "suspect_base64" and "reference_base64" are required.'}), 400
+        try:
+            suspect_raw = decode_base64_image(suspect_b64)
+            reference_raw = decode_base64_image(reference_b64)
+            data = compare_visual_images(suspect_raw, reference_raw, label=label)
+            return jsonify({'success': True, 'data': data})
+        except Exception as exc:
+            return jsonify({'success': False, 'error': f'Invalid visual comparison input: {exc}'}), 400
 
     return app
 

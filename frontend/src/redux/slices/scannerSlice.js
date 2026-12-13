@@ -16,22 +16,6 @@ export const executeScan = createAsyncThunk(
   }
 );
 
-export const lookupProductByCode = createAsyncThunk(
-  'scanner/lookupProductByCode',
-  async ({ code = '', formatHint = '', claimedBrand = '', claimedModel = '', kind = 'auto', ocrText = '', preferredCategory = '' }, { rejectWithValue }) => {
-    try {
-      const res = await apiClient.post(
-        '/scans/lookup-product',
-        { code, formatHint, claimedBrand, claimedModel, kind, ocrText, preferredCategory },
-        { timeout: 15000 }
-      );
-      return res.data.data;
-    } catch (err) {
-      return rejectWithValue(extractErrorMessage(err, 'Product database lookup failed.'));
-    }
-  }
-);
-
 const scannerSlice = createSlice({
   name: 'scanner',
   initialState: {
@@ -41,9 +25,6 @@ const scannerSlice = createSlice({
     bulkResults: null,
     error: null,
     lastEndpoint: null,
-    lookupLoading: false,
-    lookupResult: null,
-    lookupError: null,
   },
   reducers: {
     clearScanState(state) {
@@ -51,18 +32,6 @@ const scannerSlice = createSlice({
       state.activeResult = null;
       state.bulkResults = null;
       state.error = null;
-      state.lookupLoading = false;
-      state.lookupResult = null;
-      state.lookupError = null;
-    },
-    clearLookupState(state) {
-      state.lookupLoading = false;
-      state.lookupResult = null;
-      state.lookupError = null;
-    },
-    setLookupResult(state, action) {
-      state.lookupResult = action.payload || null;
-      state.lookupError = null;
     },
     setLoadedScan(state, action) {
       state.activeScan = action.payload.scan;
@@ -86,21 +55,9 @@ const scannerSlice = createSlice({
       .addCase(executeScan.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload || 'Scan failed';
-      })
-      .addCase(lookupProductByCode.pending, (state) => {
-        state.lookupLoading = true;
-        state.lookupError = null;
-      })
-      .addCase(lookupProductByCode.fulfilled, (state, action) => {
-        state.lookupLoading = false;
-        state.lookupResult = action.payload || null;
-      })
-      .addCase(lookupProductByCode.rejected, (state, action) => {
-        state.lookupLoading = false;
-        state.lookupError = action.payload || 'Product lookup unavailable';
       });
   },
 });
 
-export const { clearScanState, clearLookupState, setLookupResult, setLoadedScan } = scannerSlice.actions;
+export const { clearScanState, setLoadedScan } = scannerSlice.actions;
 export default scannerSlice.reducer;

@@ -17,11 +17,9 @@ import { computeFileSha256Hex, extractTextWithOcr } from '../../utils/ocrProcess
 import { decodeBarcodeOrQrFromImage } from '../../utils/codeDecoder';
 
 const DEFAULT_CATEGORIES = [
-  'Product photo',
   'Brand logo',
   'Packaging photo',
   'QR code',
-  'Barcode',
   'Authenticity label',
   'Serial number label',
   'Purchase receipt',

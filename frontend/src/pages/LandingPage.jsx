@@ -55,15 +55,15 @@ export default function LandingPage() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-midnight)', color: 'var(--text-primary)' }}>
       {/* Top Navbar */}
       <header className="border-b sticky top-0 z-30 backdrop-blur-md" style={{ backgroundColor: 'rgba(5, 11, 24, 0.85)', borderColor: 'var(--border-subtle)' }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <Link to="/" className="no-underline">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+          <Link to="/" className="no-underline min-w-0">
             <BrandLogo size="sm" />
           </Link>
-          <nav className="flex items-center gap-3">
+          <nav className="flex items-center gap-2 sm:gap-3 shrink-0">
             {isAuthenticated ? (
               <Link
                 to="/dashboard"
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition"
+                className="px-3.5 sm:px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition"
               >
                 Open Dashboard <ArrowRight className="w-4 h-4" />
               </Link>
@@ -71,14 +71,14 @@ export default function LandingPage() {
               <>
                 <Link
                   to="/login"
-                  className="px-4 py-2 rounded-lg border text-sm font-semibold hover:bg-slate-800/60 transition"
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg border text-xs sm:text-sm font-semibold hover:bg-slate-800/60 transition"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
                   Login
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition"
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold transition"
                 >
                   Register
                 </Link>

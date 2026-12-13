@@ -233,19 +233,77 @@ function inspectHtmlPassive(html = '', finalUrl = '') {
   if (!html) return { inspected: false };
   const lower = html.toLowerCase();
   const hasPasswordInput = /type\s*=\s*["']password["']/i.test(html);
+  const credentialInputs = [
+    ...html.matchAll(/<input[^>]+(?:name|id|placeholder)\s*=\s*["']([^"']*(?:password|passcode|pin|mpin|otp|cvv|cardnumber|seed|mnemonic)[^"']*)["']/gi),
+  ].map((m) => m[1]);
   const formActionMatches = [...html.matchAll(/<form[^>]*action\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]);
   const hasMetaRefresh = /<meta[^>]*http-equiv\s*=\s*["']refresh["']/i.test(html);
   const mixedContentCount = (html.match(/(?:src|href)\s*=\s*["']http:\/\//gi) || []).length;
-  const suspiciousScripts = (lower.match(/eval\(|document\.write\(|fromcharcode|atob\(/g) || []).length;
-  const titleMatch = html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
+  const suspiciousScripts = (lower.match(/eval\s*\(|document\.write\s*\(|string\.fromcharcode|atob\s*\(|unescape\s*\(|\\x[0-9a-f]{2}(?:\\x[0-9a-f]{2}){4,}/gi) || []).length;
+  const hiddenIframeMatches = [
+    ...html.matchAll(/<iframe[^>]*(?:display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0|width\s*=\s*["']?[01]["']?[^>]*height\s*=\s*["']?[01]["']?)[^>]*>/gi),
+  ];
+  const externalScriptSrcs = [...html.matchAll(/<script[^>]+src\s*=\s*["'](https?:\/\/[^"']+)["']/gi)].map((m) => m[1]);
+  const suspiciousDownloadLinks = [
+    ...html.matchAll(/(?:window\.location(?:\.href)?|location\.replace)\s*=?\s*["'][^"']*\.(?:exe|msi|bat|apk|scr|vbs|ps1)(?:\?[^"']*)?["']/gi),
+  ];
 
+  const titleMatch = html.match(/<title[^>]*>([^<]{1,160})<\/title>/i);
+  const titleText = titleMatch ? titleMatch[1].trim() : '';
+  const headingText = [...html.matchAll(/<h[12][^>]*>([^<]{1,160})<\/h[12]>/gi)].map((m) => m[1].trim()).join(' ');
+  const combinedHead = `${titleText} ${headingText}`.toLowerCase();
+  const hasLoginHeading = /\b(sign in|log in|login|verify account|account security|webmail|unlock account|wallet connect|otp verification)\b/i.test(combinedHead);
+
+  let hostDomain = '';
+  let finalHost = '';
   let externalFormPost = false;
+  const suspiciousExternalScripts = [];
+  const clonedBrandAssets = [];
+  let referencedBrandInTitle = null;
+
   try {
-    const baseHost = new URL(finalUrl).hostname;
+    const finalParsed = new URL(finalUrl || 'https://example.invalid');
+    finalHost = finalParsed.hostname.toLowerCase().replace(/^www\./, '');
     for (const action of formActionMatches) {
       if (/^https?:\/\//i.test(action)) {
-        const actionHost = new URL(action).hostname;
-        if (actionHost !== baseHost) externalFormPost = true;
+        const actionHost = new URL(action).hostname.toLowerCase();
+        if (actionHost && actionHost !== finalParsed.hostname.toLowerCase()) {
+          externalFormPost = true;
+          hostDomain = actionHost;
+        }
+      }
+    }
+
+    for (const src of externalScriptSrcs) {
+      try {
+        const sHost = new URL(src).hostname.toLowerCase();
+        const tld = sHost.split('.').pop();
+        if (SUSPICIOUS_TLDS.has(tld) || /^\d+\.\d+\.\d+\.\d+$/.test(sHost)) {
+          suspiciousExternalScripts.push(src.slice(0, 160));
+        }
+      } catch {
+        // ignore invalid script URI
+      }
+    }
+
+    const assetUrls = [...html.matchAll(/(?:src|href|content)\s*=\s*["'](https?:\/\/[^"']+(?:\.png|\.jpg|\.jpeg|\.svg|\.ico|logo|favicon)[^"']*)["']/gi)].map((m) => m[1]);
+    for (const brand of PROTECTED_BRANDS) {
+      const hostMatchesBrand = finalHost === brand.domain || finalHost.endsWith(`.${brand.domain}`);
+      if (!hostMatchesBrand) {
+        if (combinedHead.includes(brand.name.toLowerCase())) {
+          referencedBrandInTitle = brand.name;
+        }
+        const matchedAssets = assetUrls.filter((u) => {
+          try {
+            const uHost = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+            return uHost === brand.domain || uHost.endsWith(`.${brand.domain}`);
+          } catch {
+            return false;
+          }
+        });
+        if (matchedAssets.length > 0) {
+          clonedBrandAssets.push({ brand: brand.name, officialDomain: brand.domain, assetSample: matchedAssets[0].slice(0, 160) });
+        }
       }
     }
   } catch {
@@ -254,12 +312,20 @@ function inspectHtmlPassive(html = '', finalUrl = '') {
 
   return {
     inspected: true,
-    title: titleMatch ? titleMatch[1].trim() : null,
+    title: titleText || null,
     hasPasswordInput,
+    credentialInputCount: credentialInputs.length + (hasPasswordInput ? 1 : 0),
+    hasLoginHeading,
     externalFormPost,
+    externalFormHost: hostDomain || null,
     hasMetaRefresh,
     mixedContentCount,
     suspiciousScriptPatterns: suspiciousScripts,
+    hiddenIframeCount: hiddenIframeMatches.length,
+    suspiciousExternalScripts,
+    suspiciousDownloadScriptCount: suspiciousDownloadLinks.length,
+    referencedBrandInTitle,
+    clonedBrandAssets,
   };
 }
 
@@ -487,13 +553,14 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
 
   if (htmlAnalysis.inspected) {
     dataSources.push('passive_html_fetch');
+    detectionMethods.push('passive_html_script_and_login_inspection');
     if (htmlAnalysis.externalFormPost) {
       factors.push({
         code: 'EXTERNAL_FORM_ACTION',
         title: 'Form Submits Data to External Domain',
         severity: 'high',
         weight: 22,
-        evidence: 'An HTML form on this page posts data to a different domain.',
+        evidence: `An HTML form on this page posts data to a different domain${htmlAnalysis.externalFormHost ? ` (${htmlAnalysis.externalFormHost})` : ''}.`,
         source: 'passive_html_inspection',
       });
     }
@@ -505,6 +572,79 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
         weight: 30,
         evidence: 'A password form was detected on an unencrypted HTTP page.',
         source: 'passive_html_inspection',
+      });
+    }
+    if ((htmlAnalysis.credentialInputCount > 0 || htmlAnalysis.hasPasswordInput) && (htmlAnalysis.referencedBrandInTitle || brandCheck.impersonatedBrand)) {
+      const targetBrand = htmlAnalysis.referencedBrandInTitle || brandCheck.impersonatedBrand;
+      factors.push({
+        code: 'FAKE_LOGIN_FORM',
+        title: 'Potential Fake Login / Credential Harvesting Form',
+        severity: 'critical',
+        weight: 34,
+        evidence: `Page requests credentials/OTP/password while referencing brand "${targetBrand}" on non-official domain "${hostname}".`,
+        source: 'passive_login_inspector',
+      });
+    } else if (htmlAnalysis.hasLoginHeading && htmlAnalysis.hasPasswordInput && htmlAnalysis.externalFormPost) {
+      factors.push({
+        code: 'CREDENTIAL_FORM_MISMATCH_DOMAIN',
+        title: 'Login Form Posts Credentials Externally',
+        severity: 'high',
+        weight: 26,
+        evidence: `Login page posts credentials externally to "${htmlAnalysis.externalFormHost || 'external host'}".`,
+        source: 'passive_login_inspector',
+      });
+    }
+    if (htmlAnalysis.clonedBrandAssets?.length > 0 || (htmlAnalysis.referencedBrandInTitle && !brandCheck.impersonatedBrand)) {
+      const assetInfo = htmlAnalysis.clonedBrandAssets?.[0];
+      factors.push({
+        code: 'VISUAL_CLONE_BRAND_ASSETS',
+        title: 'Visual Clone Indicator: Brand Assets or Title Mirrored',
+        severity: 'high',
+        weight: 28,
+        evidence: assetInfo
+          ? `Page references/hotlinks visual assets from "${assetInfo.officialDomain}" (${assetInfo.brand}) on unrelated host "${hostname}".`
+          : `Page title/heading clones brand "${htmlAnalysis.referencedBrandInTitle}" on unrelated host "${hostname}".`,
+        source: 'visual_clone_detector',
+      });
+    }
+    if (htmlAnalysis.hiddenIframeCount > 0) {
+      factors.push({
+        code: 'HIDDEN_IFRAME_DETECTED',
+        title: 'Hidden or Zero-Dimension Iframe Detected',
+        severity: 'high',
+        weight: 20,
+        evidence: `Detected ${htmlAnalysis.hiddenIframeCount} hidden/zero-pixel <iframe> element(s) in passive HTML.`,
+        source: 'passive_script_inspector',
+      });
+    }
+    if (htmlAnalysis.suspiciousScriptPatterns > 0) {
+      factors.push({
+        code: 'OBFUSCATED_SCRIPT_PATTERN',
+        title: 'Obfuscated JavaScript Execution Patterns',
+        severity: 'high',
+        weight: Math.min(28, 12 + htmlAnalysis.suspiciousScriptPatterns * 4),
+        evidence: `Detected ${htmlAnalysis.suspiciousScriptPatterns} dynamic/obfuscated JS pattern(s) (eval/document.write/atob/fromCharCode/hex).`,
+        source: 'passive_script_inspector',
+      });
+    }
+    if (htmlAnalysis.suspiciousExternalScripts?.length > 0) {
+      factors.push({
+        code: 'SUSPICIOUS_EXTERNAL_SCRIPT',
+        title: 'External Script Loaded from High-Risk TLD or Raw IP',
+        severity: 'high',
+        weight: 22,
+        evidence: `External script reference: ${htmlAnalysis.suspiciousExternalScripts[0]}.`,
+        source: 'passive_script_inspector',
+      });
+    }
+    if (htmlAnalysis.suspiciousDownloadScriptCount > 0) {
+      factors.push({
+        code: 'SUSPICIOUS_DOWNLOAD_SCRIPT',
+        title: 'Automatic Executable/Archive Redirect Script',
+        severity: 'high',
+        weight: 24,
+        evidence: 'Inline script redirects browser directly to an executable or archive download (.exe/.apk/.bat/.msi).',
+        source: 'passive_script_inspector',
       });
     }
     if (htmlAnalysis.mixedContentCount > 0 && parsed.protocol === 'https:') {
@@ -670,4 +810,5 @@ module.exports = {
   inspectSslCertificate,
   lookupDnsRecords,
   analyzeSecurityHeaders,
+  inspectHtmlPassive,
 };

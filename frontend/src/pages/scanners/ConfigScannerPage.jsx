@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import toast from 'react-hot-toast';
-import { Loader2, Play, Shield, KeyRound, Copy, QrCode } from 'lucide-react';
-import { executeScan, lookupProductByCode, clearScanState } from '../../redux/slices/scannerSlice';
+import { Loader2, Play, Shield, QrCode } from 'lucide-react';
+import { executeScan, clearScanState } from '../../redux/slices/scannerSlice';
 import ScanResultPanel from '../../components/common/ScanResultPanel';
 import ProofPhotoUpload from '../../components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerModal';
@@ -30,30 +29,26 @@ const SCANNER_CONFIGS = {
     fields: [{ name: 'domain', label: 'Domain, Website URL, or Public IP', type: 'text', required: true, placeholder: 'example.com' }],
   },
   brand: {
-    title: 'AI Brand & Physical Product Verification',
-    subtitle: 'Verify website brand impersonation OR physical product/brand consistency using logos, packaging photos, QR codes, and barcodes.',
+    title: 'AI Brand & Impersonation Verification',
+    subtitle: 'Verify website brand impersonation OR physical brand evidence using logos, packaging photos, and official QR links.',
     endpoint: '/scans/brand',
-    evidenceTitle: 'Brand Logo, Product & Packaging Evidence (Optional)',
-    evidenceCategories: ['Brand logo', 'Product photo', 'Packaging photo', 'Authenticity label', 'QR code', 'Barcode'],
+    evidenceTitle: 'Brand Logo & Packaging Evidence (Optional)',
+    evidenceCategories: ['Brand logo', 'Packaging photo', 'Authenticity label', 'QR code'],
     supportsCodeScanner: true,
     codeTargetField: 'qrPayload',
     fields: [
-      { name: 'mode', label: 'Verification Mode', type: 'select', options: ['physical', 'website'], defaultValue: 'physical' },
+      { name: 'mode', label: 'Verification Mode', type: 'select', options: ['website', 'physical'], defaultValue: 'website' },
       { name: 'brandName', label: 'Claimed Brand Name', type: 'text', placeholder: 'Nike, PayPal, Daraz, Samsung' },
-      { name: 'productName', label: 'Product Name (Physical Mode)', type: 'text', placeholder: 'Air Zoom Pegasus' },
-      { name: 'modelNumber', label: 'Model Number (Optional)', type: 'text', placeholder: 'Model / SKU' },
-      { name: 'manufacturerId', label: 'Manufacturer Identifier (Optional)', type: 'text', placeholder: 'Manufacturer code or ID' },
-      { name: 'barcode', label: 'Barcode (Optional)', type: 'text', placeholder: 'UPC / EAN / GTIN' },
-      { name: 'qrPayload', label: 'QR Code Content (Optional)', type: 'text', placeholder: 'Decoded QR payload' },
-      { name: 'targetDomainOrUrl', label: 'Website or Domain (Optional in Physical Mode)', type: 'text', placeholder: 'https://paypa1-support.tk' },
+      { name: 'targetDomainOrUrl', label: 'Website or Domain (Website Mode)', type: 'text', placeholder: 'https://paypa1-support.tk' },
+      { name: 'qrPayload', label: 'Official QR Code Content (Optional)', type: 'text', placeholder: 'Decoded QR payload' },
     ],
   },
   screenshot: {
     title: 'Upload Screenshot for Analysis',
-    subtitle: 'Analyze uploaded screenshots (login pages, fake ads, shopping offers, scam messages, payment requests) using OCR and forensics—URL is optional.',
+    subtitle: 'Analyze uploaded screenshots (login pages, fake ads, shopping offers, scam messages, visual clones) using OCR, CV layout similarity, and forensics—URL is optional.',
     endpoint: '/scans/screenshot',
-    evidenceTitle: 'Upload Screenshot (Drag & Drop, Paste Ctrl+V, or Camera)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document', 'Price tag', 'QR code'],
+    evidenceTitle: 'Upload Screenshot (1 image compares vs Brand Fixtures; upload 2 images to compare Suspect vs Official Reference)',
+    evidenceCategories: ['Advertisement screenshot', 'Brand logo', 'Supporting document', 'Price tag', 'QR code'],
     fields: [
       {
         name: 'screenshotContext',
@@ -62,27 +57,22 @@ const SCANNER_CONFIGS = {
         options: ['suspicious_login', 'fake_ad', 'shopping_offer', 'fraudulent_message', 'payment_request', 'brand_impersonation', 'social_promotion'],
         defaultValue: 'suspicious_login',
       },
-      { name: 'url', label: 'Website URL (Optional Alternative Mode)', type: 'text', placeholder: 'https://example.com (optional when screenshot uploaded)' },
+      { name: 'claimedBrand', label: 'Claimed Brand (Optional — for Visual Clone Similarity Check)', type: 'text', placeholder: 'PayPal, Google, Microsoft, JazzCash, Easypaisa, HBL' },
+      { name: 'url', label: 'Website URL (Optional — verifies domain mismatch vs visual layout)', type: 'text', placeholder: 'https://example.com (optional when screenshot uploaded)' },
     ],
   },
   shopping: {
     title: 'Online Shopping Scam Detector',
-    subtitle: 'Verify e-commerce sellers, product photos, QR codes, barcodes, price tags, or receipts—website URL is optional.',
+    subtitle: 'Verify e-commerce stores, checkout links, QR payment payloads, receipts, or suspicious seller offers.',
     endpoint: '/scans/shopping',
-    evidenceTitle: 'Product, Packaging, Receipt & Ad Evidence (Optional)',
-    evidenceCategories: ['Product photo', 'Packaging photo', 'Advertisement screenshot', 'Purchase receipt', 'Price tag', 'QR code', 'Barcode'],
+    evidenceTitle: 'Storefront, Receipt & Ad Evidence (Optional)',
+    evidenceCategories: ['Advertisement screenshot', 'Purchase receipt', 'QR code', 'Supporting document'],
     supportsCodeScanner: true,
-    codeTargetField: 'barcode',
+    codeTargetField: 'storeUrl',
     fields: [
-      { name: 'productName', label: 'Product Name', type: 'text', placeholder: 'Wireless Noise-Canceling Headphones' },
-      { name: 'sellerName', label: 'Seller / Store Name', type: 'text', placeholder: 'Example Mart' },
-      { name: 'productCategory', label: 'Product Category', type: 'text', placeholder: 'Electronics, Shoes, Watches...' },
-      { name: 'listedPrice', label: 'Listed Price', type: 'number', placeholder: '150' },
-      { name: 'currency', label: 'Currency', type: 'select', options: ['USD', 'PKR', 'EUR', 'GBP'], defaultValue: 'USD' },
+      { name: 'storeUrl', label: 'Shopping Website URL', type: 'text', placeholder: 'https://shop-example.com' },
+      { name: 'storeName', label: 'Seller / Store Name (Optional)', type: 'text', placeholder: 'Example Mart' },
       { name: 'discountClaimPercent', label: 'Advertised Discount % (Optional)', type: 'number', placeholder: '85' },
-      { name: 'barcode', label: 'Barcode (Optional)', type: 'text', placeholder: 'UPC / EAN' },
-      { name: 'qrPayload', label: 'Product QR Content (Optional)', type: 'text', placeholder: 'Decoded QR content' },
-      { name: 'storeUrl', label: 'Shopping Website URL (Optional)', type: 'text', placeholder: 'https://shop-example.com' },
       { name: 'paymentMethodsText', label: 'Requested Payment Methods', type: 'text', placeholder: 'COD, Credit Card, or Advance Crypto/Wallet' },
       { name: 'returnPolicyText', label: 'Return / Refund Policy Excerpt', type: 'textarea', placeholder: 'Paste store return policy if listed...' },
     ],
@@ -146,27 +136,6 @@ const SCANNER_CONFIGS = {
     endpoint: '/scans/breach',
     fields: [{ name: 'email', label: 'Email Address to Check', type: 'email', required: true, placeholder: 'you@example.com' }],
   },
-  password: {
-    title: 'Password Security Toolkit',
-    subtitle: 'Check password strength, generate cryptographically random passwords, and verify breach exposure via k-anonymity SHA-1 prefix.',
-    endpoint: '/scans/password-check',
-    isPasswordToolkit: true,
-    fields: [
-      { name: 'password', label: 'Password to Evaluate (never stored or logged)', type: 'password', required: true, placeholder: 'Enter password to test' },
-      { name: 'checkCompromised', label: 'Check HIBP Pwned Passwords via 5-char SHA-1 prefix', type: 'checkbox', defaultValue: true },
-    ],
-  },
-  fakenews: {
-    title: 'AI Fake News & Misinformation Checker',
-    subtitle: 'Analyze news headlines, claims, text, or uploaded news screenshots via OCR & fact-check registries—article URL is optional.',
-    endpoint: '/scans/fakenews',
-    evidenceTitle: 'News Screenshot Upload (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
-    fields: [
-      { name: 'claimText', label: 'News Headline, Article Text, or Claim', type: 'textarea', placeholder: 'Enter the claim or upload a news screenshot below...' },
-      { name: 'articleUrl', label: 'Article URL (Optional)', type: 'text', placeholder: 'https://news-example.com/article' },
-    ],
-  },
   social: {
     title: 'Social Media Scam Detector',
     subtitle: 'Analyze suspicious giveaways, fake brand support posts, or ad screenshots.',
@@ -223,33 +192,12 @@ const SCANNER_CONFIGS = {
   },
 };
 
-function isBarcodeDetection(res, values) {
-  if (!('barcode' in values)) return false;
-  const text = String(res?.text || '').trim();
-  const hasGs1 = /[\u001d]|^\](d2|C1|Q3|e0)|^\((?:00|01|02)\)/.test(text);
-  const isIsbn10 = /^\d{9}[\dX]$/i.test(text.replace(/[-\s]/g, ''));
-  return (
-    /^\d{8,14}$/.test(text) ||
-    isIsbn10 ||
-    hasGs1 ||
-    /EAN|UPC|CODE_128|CODE_93|CODE_39|ITF|DATA_MATRIX|PDF_417|CODABAR|AZTEC/i.test(res?.format || '')
-  );
-}
-
-function generateStrongPassword() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*()-_=+';
-  const arr = new Uint32Array(16);
-  window.crypto.getRandomValues(arr);
-  return Array.from(arr, (n) => chars[n % chars.length]).join('');
-}
-
 export default function ConfigScannerPage({ scannerKey }) {
   const cfg = SCANNER_CONFIGS[scannerKey];
   const dispatch = useDispatch();
   const { loading, activeScan, activeResult, bulkResults, error } = useSelector((s) => s.scanner);
 
   const [values, setValues] = useState({});
-  const [generatedPw, setGeneratedPw] = useState('');
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [ocrText, setOcrText] = useState('');
   const [codeScannerOpen, setCodeScannerOpen] = useState(false);
@@ -261,7 +209,6 @@ export default function ConfigScannerPage({ scannerKey }) {
       defaults[f.name] = f.defaultValue !== undefined ? f.defaultValue : '';
     });
     setValues(defaults);
-    setGeneratedPw('');
     setEvidenceFiles([]);
     setOcrText('');
   }, [scannerKey, cfg, dispatch]);
@@ -336,43 +283,10 @@ export default function ConfigScannerPage({ scannerKey }) {
               className="px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800/40 cursor-pointer"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <QrCode className="w-4 h-4 text-cyan-400" /> Scan QR / Barcode
+              <QrCode className="w-4 h-4 text-cyan-400" /> Scan QR Code
             </button>
           )}
         </div>
-
-        {cfg.isPasswordToolkit && (
-          <div className="p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-            <div className="space-y-1">
-              <div className="text-xs font-bold flex items-center gap-1.5 text-cyan-400">
-                <KeyRound className="w-4 h-4" /> Cryptographic Password Generator
-              </div>
-              {generatedPw && <div className="font-mono text-sm text-emerald-400">{generatedPw}</div>}
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setGeneratedPw(generateStrongPassword())}
-                className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer"
-              >
-                Generate 16-Char Password
-              </button>
-              {generatedPw && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(generatedPw);
-                    toast.success('Copied generated password');
-                  }}
-                  className="px-3 py-1.5 rounded-lg border text-xs inline-flex items-center gap-1 cursor-pointer"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <Copy className="w-3.5 h-3.5" /> Copy
-                </button>
-              )}
-            </div>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {cfg.fields.map((field) => (
@@ -445,32 +359,13 @@ export default function ConfigScannerPage({ scannerKey }) {
                 setValues((p) => ({
                   ...p,
                   ...('brandName' in p && !p.brandName && entities.brandName ? { brandName: entities.brandName } : {}),
-                  ...('productName' in p && !p.productName && entities.productName ? { productName: entities.productName } : {}),
-                  ...('modelNumber' in p && !p.modelNumber && entities.modelNumber ? { modelNumber: entities.modelNumber } : {}),
-                  ...('barcode' in p && !p.barcode && entities.barcodes?.[0] ? { barcode: entities.barcodes[0] } : {}),
-                  ...('listedPrice' in p && !p.listedPrice && entities.priceItems?.[0]?.amount ? { listedPrice: String(entities.priceItems[0].amount) } : {}),
                 }));
               }}
               enableCodeDecode={Boolean(cfg.supportsCodeScanner)}
               autoDecodeOnUpload={Boolean(cfg.supportsCodeScanner)}
               onCodeDecoded={async (res) => {
-                const isBc = isBarcodeDetection(res, values);
-                const nextValues = isBc
-                  ? { ...values, barcode: res.text }
-                  : cfg.codeTargetField
-                    ? { ...values, [cfg.codeTargetField]: res.text }
-                    : values;
+                const nextValues = cfg.codeTargetField ? { ...values, [cfg.codeTargetField]: res.text } : values;
                 setValues(nextValues);
-                const act = await dispatch(lookupProductByCode({ code: res.text, formatHint: res.format, ocrText }));
-                if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
-                  const pd = act.payload.productDetails;
-                  setValues((p) => ({
-                    ...p,
-                    ...('brandName' in p && !p.brandName && pd.brandName !== 'Not available from source' ? { brandName: pd.brandName } : {}),
-                    ...('productName' in p && !p.productName && pd.productName !== 'Not available from source' ? { productName: pd.productName } : {}),
-                    ...('modelNumber' in p && !p.modelNumber && pd.modelNumber !== 'Not available from source' ? { modelNumber: pd.modelNumber } : {}),
-                  }));
-                }
                 dispatch(executeScan({ endpoint: cfg.endpoint, payload: { ...nextValues, ...(ocrText.trim() ? { ocrText: ocrText.trim() } : {}) } }));
               }}
             />
@@ -523,23 +418,8 @@ export default function ConfigScannerPage({ scannerKey }) {
             ]);
           }}
           onDetected={async (res) => {
-            const isBc = isBarcodeDetection(res, values);
-            const nextValues = isBc
-              ? { ...values, barcode: res.text }
-              : cfg.codeTargetField
-                ? { ...values, [cfg.codeTargetField]: res.text }
-                : values;
+            const nextValues = cfg.codeTargetField ? { ...values, [cfg.codeTargetField]: res.text } : values;
             setValues(nextValues);
-            const act = await dispatch(lookupProductByCode({ code: res.text, formatHint: res.format, ocrText }));
-            if (lookupProductByCode.fulfilled.match(act) && act.payload?.productDetails?.found) {
-              const pd = act.payload.productDetails;
-              setValues((p) => ({
-                ...p,
-                ...('brandName' in p && !p.brandName && pd.brandName !== 'Not available from source' ? { brandName: pd.brandName } : {}),
-                ...('productName' in p && !p.productName && pd.productName !== 'Not available from source' ? { productName: pd.productName } : {}),
-                ...('modelNumber' in p && !p.modelNumber && pd.modelNumber !== 'Not available from source' ? { modelNumber: pd.modelNumber } : {}),
-              }));
-            }
             const scanAct = await dispatch(
               executeScan({ endpoint: cfg.endpoint, payload: { ...nextValues, ...(ocrText.trim() ? { ocrText: ocrText.trim() } : {}) } })
             );

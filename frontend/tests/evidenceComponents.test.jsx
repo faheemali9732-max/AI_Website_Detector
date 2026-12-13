@@ -5,14 +5,12 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import store from '../src/redux/store';
-import { lookupProductByCode } from '../src/redux/slices/scannerSlice';
+import { executeScan } from '../src/redux/slices/scannerSlice';
 import { parseQuickEntities } from '../src/utils/ocrProcessor';
 import * as codeDecoder from '../src/utils/codeDecoder';
 import ProofPhotoUpload from '../src/components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../src/components/evidence/BarcodeQrScannerModal';
-import ProductVerificationPage from '../src/pages/scanners/ProductVerificationPage';
 import QrScannerPage from '../src/pages/scanners/QrScannerPage';
-import BarcodeScannerPage from '../src/pages/scanners/BarcodeScannerPage';
 import UniversalScannerPage from '../src/pages/scanners/UniversalScannerPage';
 import AssistantPage from '../src/pages/scanners/AssistantPage';
 import ScanResultPanel from '../src/components/common/ScanResultPanel';
@@ -81,16 +79,6 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     expect(onOcrChange).toHaveBeenCalledWith('Corrected Brand: Sony');
   });
 
-  it('ProductVerificationPage makes URL optional and displays category, serial, batch, QR/Barcode, and ProofPhotoUpload', () => {
-    renderWithProviders(<ProductVerificationPage />);
-    expect(screen.getByText(/Product Category/i)).toBeInTheDocument();
-    expect(screen.getByText(/Serial Number \(Optional\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Batch Number \(Optional\)/i)).toBeInTheDocument();
-    const urlInput = screen.getByPlaceholderText('https://...');
-    expect(urlInput).not.toHaveAttribute('required');
-    expect(screen.getByText(/Product Photographic & Label Evidence/i)).toBeInTheDocument();
-  });
-
   it('QrScannerPage displays live camera trigger, evidence upload, and brand/product context inputs', () => {
     renderWithProviders(<QrScannerPage />);
     expect(screen.getByRole('button', { name: /Live Camera QR Scan/i })).toBeInTheDocument();
@@ -98,22 +86,22 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     expect(screen.getByPlaceholderText(/Nike, Samsung, Apple/i)).toBeInTheDocument();
   });
 
-  it('UniversalScannerPage accepts QR/barcode, text/URL, and proof photo evidence together', () => {
+  it('UniversalScannerPage accepts QR, text/URL, and proof photo evidence together', () => {
     renderWithProviders(<UniversalScannerPage />);
-    expect(screen.getByPlaceholderText(/Paste URL, shortened link, phone number, email, barcode/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Camera QR\/Barcode/i })).toBeInTheDocument();
-    expect(screen.getByText(/Attach Proof Photos, Screenshots, QR Codes, Barcodes, or Documents \(Optional\)/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Paste URL, shortened link, phone number, email/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Live QR Camera/i })).toBeInTheDocument();
+    expect(screen.getByText(/Attach Proof Photos, Screenshots, QR Codes, or Documents \(Optional\)/i)).toBeInTheDocument();
   });
 
-  it('ScanResultPanel renders QR, Barcode, Manufacturer, OCR, and Photographic Evidence cards accurately', () => {
+  it('ScanResultPanel renders QR, Manufacturer, OCR, and Photographic Evidence cards accurately', () => {
     renderWithProviders(
       <ScanResultPanel
-        scan={{ _id: 'scan-ev-1', scanType: 'product', target: 'Sony Headphones', createdAt: new Date().toISOString(), isFavorite: false }}
+        scan={{ _id: 'scan-ev-1', scanType: 'qr', target: 'https://verify.sony.com/box', createdAt: new Date().toISOString(), isFavorite: false }}
         result={{
           overallRiskScore: 38,
           riskCategory: 'Moderate risk',
-          detectionMethods: ['barcode_intelligence', 'qr_brand_verification'],
-          dataSources: ['local_barcode_validator'],
+          detectionMethods: ['qr_brand_verification'],
+          dataSources: ['local_qr_analyzer'],
           riskFactors: [],
           recommendedActions: ['Verify with Sony support'],
           limitations: ['No live manufacturer serial lookup available'],
@@ -123,10 +111,6 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
             destinationDomain: 'verify.sony.com',
             officialDomainMatch: 'matched_official_domain',
             clonedRiskSignal: 'reusable_qr_not_flagged_as_cloned',
-          },
-          barcodeVerification: {
-            validation: { format: 'UPC-A', valid: true, normalizedCode: '036000291452' },
-            registryReason: 'No OpenFoodFacts match',
           },
           manufacturerVerification: {
             claimedBrand: 'Sony',
@@ -154,21 +138,10 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     );
 
     expect(screen.getByText(/QR Verification Details/i)).toBeInTheDocument();
-    expect(screen.getByText(/Barcode Intelligence/i)).toBeInTheDocument();
     expect(screen.getByText(/Brand & Manufacturer Reference/i)).toBeInTheDocument();
     expect(screen.getByText(/OCR Extracted Entities/i)).toBeInTheDocument();
     expect(screen.getByText(/Submitted Photographic & File Evidence/i)).toBeInTheDocument();
-    expect(screen.getByText(/036000291452/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/sony\.com/i).length).toBeGreaterThanOrEqual(3);
-  });
-
-  it('BarcodeScannerPage renders live camera scanner, upload decoder, manual entry, format hint, and product integration link', () => {
-    renderWithProviders(<BarcodeScannerPage />);
-    expect(screen.getByText(/Barcode & GTIN Intelligence Scanner/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Live Camera Barcode Scan/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Single Product Mode/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/036000291452/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Full Product Verification/i })).toHaveAttribute('href', '/dashboard/product');
+    expect(screen.getAllByText(/sony\.com/i).length).toBeGreaterThanOrEqual(2);
   });
 
   it('AssistantPage safely renders Markdown bold formatting without raw asterisks', () => {
@@ -177,47 +150,6 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     expect(strongEl).toBeTruthy();
     expect(strongEl.textContent).toBe('AI Website Detector Security Assistant');
     expect(container.textContent).not.toContain('**AI Website Detector Security Assistant**');
-  });
-
-  it('ScanResultPanel renders complete retrieved product details and honest unavailable fallbacks', () => {
-    renderWithProviders(
-      <ScanResultPanel
-        scan={{ _id: 'scan-prod-2', scanType: 'product', target: 'Barcode: 036000291452', createdAt: new Date().toISOString(), isFavorite: false }}
-        result={{
-          overallRiskScore: 10,
-          riskCategory: 'Low observed risk',
-          detectionMethods: ['barcode_format_and_checksum', 'product_database_lookup'],
-          dataSources: ['open_food_facts'],
-          riskFactors: [],
-          recommendedActions: ['Verify seller'],
-          limitations: ['Barcode entry alone does not prove originality'],
-          productDetails: {
-            found: true,
-            statusLabel: 'Product Record Found',
-            matchedProvider: 'upcitemdb_public',
-            productName: 'Sony WH-1000XM5',
-            brandName: 'Sony',
-            manufacturerName: 'Sony Group Corporation',
-            productCategory: 'Electronics',
-            modelNumber: 'WH-1000XM5',
-            description: 'Wireless Headphones',
-            barcode: '036000291452',
-            barcodeFormat: 'UPC-A',
-            packageQuantity: '1 Unit',
-            countryOfManufacture: 'Not available from source',
-            officialWebsite: 'https://sony.com',
-            pricing: { currency: 'USD', observedLowest: 329.99, observedHighest: 399.99, scope: 'Reference' },
-            sourcesTried: [{ provider: 'upcitemdb_public', status: 'ok' }],
-          },
-        }}
-      />
-    );
-
-    expect(screen.getByText(/Retrieved Product Catalog & Verification Record/i)).toBeInTheDocument();
-    expect(screen.getByText(/Product Record Found/i)).toBeInTheDocument();
-    expect(screen.getByText(/Sony WH-1000XM5/i)).toBeInTheDocument();
-    expect(screen.getByText(/329\.99/i)).toBeInTheDocument();
-    expect(screen.getByText(/upcitemdb_public:ok/i)).toBeInTheDocument();
   });
 
   it('BarcodeQrScannerModal handles permission denial gracefully and releases camera tracks on close/stop (simulated MediaDevices)', async () => {
@@ -281,64 +213,18 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: origMediaDevices });
   });
 
-  it('Redux scannerSlice updates lookupResult state properly on lookupProductByCode', () => {
-    const samplePayload = { found: true, productDetails: { found: true, productName: 'Test Item' } };
-    store.dispatch({ type: lookupProductByCode.pending.type });
-    expect(store.getState().scanner.lookupLoading).toBe(true);
-    store.dispatch({ type: lookupProductByCode.fulfilled.type, payload: samplePayload });
-    expect(store.getState().scanner.lookupLoading).toBe(false);
-    expect(store.getState().scanner.lookupResult.productDetails.productName).toBe('Test Item');
+  it('Redux scannerSlice updates loading and activeScan state on executeScan actions', () => {
+    store.dispatch({ type: executeScan.pending.type, meta: { arg: { endpoint: '/scans/website' } } });
+    expect(store.getState().scanner.loading).toBe(true);
+    store.dispatch({
+      type: executeScan.fulfilled.type,
+      payload: { scan: { _id: 'scan-1', target: 'https://example.com' }, result: { overallRiskScore: 12 } },
+    });
+    expect(store.getState().scanner.loading).toBe(false);
+    expect(store.getState().scanner.activeScan.target).toBe('https://example.com');
   });
 
-  it('ScanResultPanel renders Product Image Unavailable, authenticity badge, and Gemini Benefits/Disadvantages cleanly', () => {
-    renderWithProviders(
-      <ScanResultPanel
-        scan={{ scanType: 'product', target: 'Barcode: 123456789012', createdAt: new Date().toISOString() }}
-        result={{
-          overallRiskScore: 0,
-          riskCategory: 'Low observed risk',
-          riskFactors: [],
-          limitations: [],
-          recommendedActions: [],
-          authenticityAssessment: {
-            classification: 'PRODUCT RECORD FOUND',
-            badgeColor: 'blue',
-            reason: 'Catalog record matches retrieved entry.',
-          },
-          productDetails: {
-            found: true,
-            statusLabel: 'Product Record Found',
-            productName: 'Sample Moisturizer',
-            brandName: 'DemoBrand',
-            manufacturerName: 'DemoLabs',
-            imageUrl: null,
-            ingredients: 'Aqua, Glycerin',
-            allergens: ['fragrance'],
-          },
-          aiInsights: {
-            available: true,
-            isAiGenerated: true,
-            model: 'gemini-3-flash-preview',
-            summary: 'Hydrating formulation with fragrance allergen note.',
-            productBenefitsAndDisadvantages: {
-              benefits: ['Contains humectant glycerin for moisture retention'],
-              disadvantages: ['Includes fragrance allergen'],
-              intendedUsage: 'Topical skin hydration',
-              usageLimitations: 'Patch test recommended',
-            },
-            attributionNote: 'AI explanation distinct from facts.',
-          },
-        }}
-      />
-    );
-
-    expect(screen.getByText(/Product Image Unavailable/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/PRODUCT RECORD FOUND/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/gemini-3-flash-preview/i)).toBeInTheDocument();
-    expect(screen.getByText(/Contains humectant glycerin/i)).toBeInTheDocument();
-  });
-
-  it('auto-detects QR/barcode directly from live video stream without clicking Capture Photo and supports Scan Again', async () => {
+  it('auto-detects QR code directly from live video stream without clicking Capture Photo and supports Scan Again', async () => {
     const onDetected = vi.fn();
     const stopTrackMock = vi.fn();
     const origMediaDevices = navigator.mediaDevices;
@@ -351,12 +237,12 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     }));
     const decodeSpy = vi
       .spyOn(codeDecoder, 'decodeCanvasFrame')
-      .mockResolvedValue({ ok: true, text: '4006381333931', format: 'EAN_13', engine: 'mock_stream' });
+      .mockResolvedValue({ ok: true, text: 'https://verify.sony.com/box', format: 'QR_CODE', engine: 'mock_stream' });
 
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        enumerateDevices: vi.fn().mockResolvedValue([{ deviceId: 'cam-auto', kind: 'videoinput', label: 'Simulated Retail Cam' }]),
+        enumerateDevices: vi.fn().mockResolvedValue([{ deviceId: 'cam-auto', kind: 'videoinput', label: 'Simulated Cam' }]),
         getUserMedia: vi.fn().mockResolvedValue({
           getTracks: () => [{ stop: stopTrackMock }],
           getVideoTracks: () => [{ stop: stopTrackMock, applyConstraints: vi.fn().mockResolvedValue(undefined), getCapabilities: () => ({ torch: false }) }],
@@ -380,7 +266,7 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     await waitFor(
       () => {
         expect(onDetected).toHaveBeenCalledWith(
-          expect.objectContaining({ text: '4006381333931', format: 'EAN_13' })
+          expect.objectContaining({ text: 'https://verify.sony.com/box', format: 'QR_CODE' })
         );
       },
       { timeout: 2500 }
@@ -397,51 +283,16 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: origMediaDevices });
   });
 
-  it('extracts Pakistan utility bill entities via OCR parser, renders Incomplete Verification + Utility Bill + deterministic Gemini fallback cards cleanly', () => {
-    const billParsed = parseQuickEntities(
-      'GEPCO Electricity Bill\nReference No: 12142310456789\nConsumer ID: 0987654\nMeter No: M12345\nBilling Month: Oct 2026\nUnits Consumed: 245\nDue Date: 25 Oct 2026\nPayable Within Due Date: Rs 8500\nPayable After Due Date: Rs 9200'
-    );
-    expect(billParsed.isUtilityBillText).toBe(true);
-    expect(billParsed.utilityBill.providerKey).toBe('GEPCO');
-    expect(billParsed.utilityBill.referenceNumber).toBe('12142310456789');
+  it('parses OCR URL entities via parseQuickEntities and renders deterministic Gemini fallback card cleanly', () => {
+    const parsed = parseQuickEntities('Verify login at https://login-check.example/auth Brand: Sony Price: PKR 8500');
+    expect(parsed.urls).toContain('https://login-check.example/auth');
 
     renderWithProviders(
       <ScanResultPanel
-        scan={{ _id: 'scan-bill-1', scanType: 'universal', target: 'Barcode: 12345670', createdAt: new Date().toISOString() }}
+        scan={{ _id: 'scan-qr-1', scanType: 'qr', target: 'https://verify.sony.com/box', createdAt: new Date().toISOString() }}
         result={{
           overallRiskScore: null,
           riskCategory: 'Inconclusive',
-          classification: { label: 'Utility Bill (Electricity / Gas / Water)' },
-          authenticityAssessment: {
-            classification: 'INCONCLUSIVE',
-            verificationStatus: 'Insufficient evidence',
-            badgeColor: 'yellow',
-            reason: 'Verification Incomplete — insufficient catalog proof.',
-          },
-          verificationBreakdown: {
-            identifierValidity: 'Valid (EAN-8)',
-            itemIdentification: 'Identified (GEPCO utility bill)',
-            sourceVerification: 'Unverified — no authoritative source match',
-            authenticityAssessment: 'Insufficient evidence',
-            observedRisk: 'Verification Incomplete (Inconclusive)',
-            evidenceCompleteness: 'Insufficient',
-            evidenceCompletenessPercent: 25,
-          },
-          utilityBillDetails: {
-            providerName: 'Gujranwala Electric Power Company (GEPCO)',
-            providerKey: 'GEPCO',
-            utilityType: 'Electricity Bill',
-            referenceNumber: '12142310456789',
-            consumerNumber: '0987654',
-            meterNumber: 'M12345',
-            billingMonth: 'Oct 2026',
-            unitsConsumed: '245',
-            dueDate: '25 Oct 2026',
-            payableWithinDueDate: 'PKR 8,500',
-            payableAfterDueDate: 'PKR 9,200',
-            officialPortal: 'https://www.gepco.com.pk/',
-            verificationSummary: 'Fields extracted from uploaded bill text.',
-          },
           aiInsights: {
             available: false,
             isAiGenerated: false,
@@ -450,17 +301,13 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
             reason: 'Gemini API returned HTTP 503 after retries.',
           },
           riskFactors: [],
-          recommendedActions: ['Verify on official GEPCO portal'],
-          limitations: ['EAN-8 barcode alone cannot uniquely retrieve utility billing data.'],
+          recommendedActions: ['Verify URL domain before proceeding'],
+          limitations: ['Passive inspection only.'],
         }}
       />
     );
 
-    expect(screen.getAllByText(/Verification Incomplete/i).length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText(/^0\/100$/)).toBeNull();
-    expect(screen.getByText(/Utility Bill Verification & Field Extraction/i)).toBeInTheDocument();
     expect(screen.getByText(/Deterministic Rule-Based Assessment Only/i)).toBeInTheDocument();
-    expect(screen.getByText(/Identifier Validity/i)).toBeInTheDocument();
   });
 
   it('ProofPhotoUpload suppresses duplicate attached image files', () => {

@@ -81,6 +81,31 @@ async function analyzeLink(rawUrl, userId = null, options = {}) {
   }
 
   const lowerExpanded = expandedUrl.toLowerCase();
+  const redirectDomains = Array.from(
+    new Set(
+      [parsed.toString(), ...redirectChain.map((r) => r.from || r.url || r.to || r.location).filter(Boolean), expandedUrl]
+        .map((u) => {
+          try {
+            return new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+    )
+  );
+  const hasCrossDomainRedirect = redirectDomains.length > 1;
+  if (hasCrossDomainRedirect && !isShortened) {
+    factors.push({
+      code: 'CROSS_DOMAIN_REDIRECT',
+      title: 'Cross-Domain Redirect Detected',
+      severity: 'medium',
+      weight: 16,
+      evidence: `Link redirects across different domains (${redirectDomains.join(' -> ')}).`,
+      source: 'link_analyzer',
+    });
+  }
+
   const matchedDownloadExt = EXECUTABLE_EXTENSIONS.find((ext) => lowerExpanded.split('?')[0].endsWith(ext));
   if (matchedDownloadExt) {
     factors.push({
@@ -119,6 +144,8 @@ async function analyzeLink(rawUrl, userId = null, options = {}) {
       isShortened,
       redirectCount: redirectChain.length,
       redirectChain,
+      redirectDomains,
+      hasCrossDomainRedirect,
       trackingParams,
       suspiciousParams,
     },

@@ -33,6 +33,13 @@ router.get('/watchlist', platformController.getWatchlist);
 router.post('/watchlist', platformController.addWatchlistItem);
 router.delete('/watchlist/:id', platformController.removeWatchlistItem);
 
+// Automatic Website Monitoring (explicit user consent required)
+router.get('/monitoring', platformController.getMonitoredSites);
+router.post('/monitoring', platformController.addMonitoredSite);
+router.patch('/monitoring/:id', platformController.updateMonitoredSite);
+router.post('/monitoring/:id/check', platformController.triggerMonitoredSiteCheck);
+router.delete('/monitoring/:id', platformController.deleteMonitoredSite);
+
 // Notifications
 router.get('/notifications', platformController.getNotifications);
 router.patch('/notifications/:id/read', platformController.markNotificationRead);

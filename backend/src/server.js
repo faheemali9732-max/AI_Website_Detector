@@ -4,11 +4,13 @@ const logger = require('./config/logger');
 const { connectDatabase, disconnectDatabase, getDatabaseStatus } = require('./config/db');
 const { initSocketServer } = require('./sockets/socketManager');
 const { initJobQueue } = require('./jobs/scanQueue');
+const { initWebsiteMonitorScheduler } = require('./services/websiteMonitoringService');
 const createApp = require('./app');
 
 async function startServer() {
   await connectDatabase();
   initJobQueue();
+  initWebsiteMonitorScheduler();
   const dbStatus = getDatabaseStatus();
 
   const app = createApp();

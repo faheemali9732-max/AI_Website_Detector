@@ -1,5 +1,4 @@
 const { analyzeWebsite } = require('./websiteIntelService');
-const { analyzeBarcodeIntelligence } = require('./barcodeIntelService');
 const { analyzeQrEvidence } = require('./qrEvidenceService');
 const { lookupManufacturerRecord } = require('./brandRegistryService');
 const { processEvidenceFiles, parseStructuredEntitiesFromText } = require('./evidenceProcessingService');
@@ -11,7 +10,6 @@ async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null)
     productName = '',
     modelNumber = '',
     manufacturerId = '',
-    barcode = '',
     qrPayload = '',
     targetDomainOrUrl = '',
     ocrText = '',
@@ -50,16 +48,9 @@ async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null)
     dataSources.push(...webReport.dataSources);
   }
 
-  let barcodeInfo = null;
-  if (barcode) {
-    barcodeInfo = await analyzeBarcodeIntelligence({ barcode, claimedBrand: brandName, claimedModel: modelNumber }, userId);
-    factors.push(...barcodeInfo.factors);
-    detectionMethods.push('barcode_intelligence');
-  }
-
   let qrReport = null;
   if (qrPayload) {
-    qrReport = await analyzeQrEvidence({ decodedPayload: qrPayload, claimedBrand: brandName, claimedProductId: manufacturerId || barcode, productContext: true }, userId);
+    qrReport = await analyzeQrEvidence({ decodedPayload: qrPayload, claimedBrand: brandName, claimedProductId: manufacturerId, productContext: true }, userId);
     factors.push(...qrReport.riskFactors);
     detectionMethods.push('qr_brand_verification');
   }
@@ -71,10 +62,10 @@ async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null)
     dataSources.push('python_cv_engine');
   }
 
-  const hasAnyEvidence = Boolean(brandName || productName || targetDomainOrUrl || barcode || qrPayload || files.length || ocrText);
+  const hasAnyEvidence = Boolean(brandName || productName || targetDomainOrUrl || qrPayload || files.length || ocrText);
   const report = buildExplainableReport({
     factors,
-    inconclusive: !hasAnyEvidence || (factors.length === 0 && !officialDomains.length && !barcodeInfo?.registry),
+    inconclusive: !hasAnyEvidence || (factors.length === 0 && !officialDomains.length),
     detectionMethods,
     dataSources,
     limitations,
@@ -86,7 +77,6 @@ async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null)
       officialBrandDomains: officialDomains,
       manufacturerRecordAvailable: officialDomains.length > 0,
       websiteSummary: webReport?.rawDetails || null,
-      barcodeVerification: barcodeInfo || null,
       qrVerification: qrReport?.rawDetails || null,
     },
   });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import { QrCode, Camera, Loader2, Play } from 'lucide-react';
-import { executeScan, lookupProductByCode, clearScanState } from '../../redux/slices/scannerSlice';
+import { executeScan, clearScanState } from '../../redux/slices/scannerSlice';
 import ScanResultPanel from '../../components/common/ScanResultPanel';
 import ProofPhotoUpload from '../../components/evidence/ProofPhotoUpload';
 import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerModal';
@@ -32,35 +32,11 @@ export default function QrScannerPage() {
         return;
       }
 
-      setStageNote('Code detected — Inspecting QR content & product identifiers...');
-      let autoBrand = claimedBrand.trim();
-      let autoProdId = claimedProductId.trim();
-      let autoProdCtx = productContext;
-
-      const lookupAct = await dispatch(
-        lookupProductByCode({ code: cleaned, claimedBrand: autoBrand, claimedModel: autoProdId, kind: 'qr' })
-      );
-      if (lookupProductByCode.fulfilled.match(lookupAct)) {
-        const ids = lookupAct.payload?.extractedIdentifiers || {};
-        if (ids.gtin || ids.gs1DigitalLink || ids.serialNumber) {
-          autoProdCtx = true;
-          setProductContext(true);
-        }
-        if (!autoBrand && (ids.brandHint || lookupAct.payload?.productDetails?.brandName)) {
-          const b = ids.brandHint || lookupAct.payload.productDetails.brandName;
-          if (b && b !== 'Not available from source') {
-            autoBrand = b;
-            setClaimedBrand(b);
-          }
-        }
-        if (!autoProdId && (ids.serialNumber || ids.gtin)) {
-          autoProdId = ids.serialNumber || ids.gtin;
-          setClaimedProductId(autoProdId);
-        }
-      }
-
       setStageNote('Analyzing QR safety & domain/manufacturer evidence...');
       const activeFiles = filesOverride || evidenceFiles;
+      const autoBrand = claimedBrand.trim();
+      const autoProdId = claimedProductId.trim();
+      const autoProdCtx = productContext;
       let scanAct;
       if (activeFiles.length > 0) {
         const fd = new FormData();
@@ -119,7 +95,7 @@ export default function QrScannerPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
-              <QrCode className="w-6 h-6 text-cyan-400" /> QR Code Security &amp; Product Verifier
+              <QrCode className="w-6 h-6 text-cyan-400" /> QR Code Security Scanner
             </h1>
             <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
               Automatic real-time QR &amp; GS1 Digital Link decoding from camera, uploads, or clipboard screenshots. Destinations are never opened automatically.

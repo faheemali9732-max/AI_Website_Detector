@@ -17,11 +17,10 @@ const DashboardLayout = lazy(() => import('./layouts/DashboardLayout'));
 const DashboardOverviewPage = lazy(() => import('./pages/dashboard/DashboardOverviewPage'));
 const UniversalScannerPage = lazy(() => import('./pages/scanners/UniversalScannerPage'));
 const ConfigScannerPage = lazy(() => import('./pages/scanners/ConfigScannerPage'));
-const ProductVerificationPage = lazy(() => import('./pages/scanners/ProductVerificationPage'));
-const PriceIntelligencePage = lazy(() => import('./pages/scanners/PriceIntelligencePage'));
 const QrScannerPage = lazy(() => import('./pages/scanners/QrScannerPage'));
-const BarcodeScannerPage = lazy(() => import('./pages/scanners/BarcodeScannerPage'));
 const MediaFileScannerPage = lazy(() => import('./pages/scanners/MediaFileScannerPage'));
+const GeoLocationPage = lazy(() => import('./pages/scanners/GeoLocationPage'));
+const WebsiteMonitoringPage = lazy(() => import('./pages/dashboard/WebsiteMonitoringPage'));
 const AssistantPage = lazy(() => import('./pages/scanners/AssistantPage'));
 const ScanHistoryPage = lazy(() => import('./pages/scanners/ScanHistoryPage'));
 const ScanDetailPage = lazy(() => import('./pages/scanners/ScanDetailPage'));
@@ -74,11 +73,11 @@ export default function App() {
             <Route path="website" element={<ConfigScannerPage scannerKey="website" />} />
             <Route path="link" element={<ConfigScannerPage scannerKey="link" />} />
             <Route path="domain" element={<ConfigScannerPage scannerKey="domain" />} />
+            <Route path="geolocation" element={<GeoLocationPage />} />
+            <Route path="monitoring" element={<WebsiteMonitoringPage />} />
             <Route path="brand" element={<ConfigScannerPage scannerKey="brand" />} />
             <Route path="screenshot" element={<ConfigScannerPage scannerKey="screenshot" />} />
             <Route path="payment" element={<ConfigScannerPage scannerKey="payment" />} />
-            <Route path="product" element={<ProductVerificationPage />} />
-            <Route path="price" element={<PriceIntelligencePage />} />
             <Route path="shopping" element={<ConfigScannerPage scannerKey="shopping" />} />
             <Route path="reviews" element={<ConfigScannerPage scannerKey="reviews" />} />
             <Route path="phone" element={<ConfigScannerPage scannerKey="phone" />} />
@@ -86,15 +85,10 @@ export default function App() {
             <Route path="message" element={<ConfigScannerPage scannerKey="message" />} />
             <Route path="conversation" element={<ConfigScannerPage scannerKey="conversation" />} />
             <Route path="breach" element={<ConfigScannerPage scannerKey="breach" />} />
-            <Route path="password" element={<ConfigScannerPage scannerKey="password" />} />
             <Route path="qr" element={<QrScannerPage />} />
-            <Route path="barcode" element={<BarcodeScannerPage />} />
             <Route path="file" element={<MediaFileScannerPage mode="file" />} />
-            <Route path="image" element={<MediaFileScannerPage mode="image" />} />
-            <Route path="deepfake" element={<MediaFileScannerPage mode="deepfake" />} />
             <Route path="document" element={<MediaFileScannerPage mode="document" />} />
             <Route path="social" element={<ConfigScannerPage scannerKey="social" />} />
-            <Route path="fakenews" element={<ConfigScannerPage scannerKey="fakenews" />} />
             <Route path="job" element={<ConfigScannerPage scannerKey="job" />} />
             <Route path="investment" element={<ConfigScannerPage scannerKey="investment" />} />
             <Route path="assistant" element={<AssistantPage />} />

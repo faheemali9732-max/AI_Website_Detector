@@ -216,13 +216,13 @@ export default function SettingsPage() {
         </h2>
         <div className="space-y-2">
           {(sessionData?.sessions || []).map((s) => (
-            <div key={s._id} className="p-3 rounded-xl border flex items-center justify-between text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-              <div>
-                <div className="font-semibold">{s.userAgent || 'Browser Session'} {s.isCurrent ? '(Current)' : ''}</div>
+            <div key={s._id} className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold break-all">{s.userAgent || 'Browser Session'} {s.isCurrent ? '(Current)' : ''}</div>
                 <div style={{ color: 'var(--text-secondary)' }}>IP: {s.ipAddress || 'Unknown'} • Last active: {new Date(s.lastUsedAt).toLocaleString()}</div>
               </div>
               {!s.isCurrent && (
-                <button type="button" onClick={() => handleRevokeSession(s._id)} className="px-2.5 py-1 rounded bg-red-500/15 text-red-400 cursor-pointer">
+                <button type="button" onClick={() => handleRevokeSession(s._id)} className="px-2.5 py-1.5 rounded bg-red-500/15 text-red-400 shrink-0 cursor-pointer">
                   Revoke
                 </button>
               )}
@@ -241,11 +241,11 @@ export default function SettingsPage() {
           </button>
         </div>
 
-        <div className="surface-card p-6 space-y-3 border-red-500/30">
+        <div className="surface-card p-5 sm:p-6 space-y-3 border-red-500/30">
           <h2 className="text-base font-bold text-red-400">Delete Account</h2>
-          <form onSubmit={handleDeleteAccount} className="flex gap-2">
-            <input type="password" required value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} placeholder="Confirm password to delete" className="flex-1 px-3 py-2 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }} />
-            <button type="submit" className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer">
+          <form onSubmit={handleDeleteAccount} className="flex flex-wrap sm:flex-nowrap gap-2 min-w-0">
+            <input type="password" required value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} placeholder="Confirm password to delete" className="flex-1 min-w-0 w-full sm:w-auto px-3 py-2 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }} />
+            <button type="submit" className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer">
               <Trash2 className="w-3.5 h-3.5" /> Delete
             </button>
           </form>

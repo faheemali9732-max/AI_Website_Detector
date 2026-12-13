@@ -52,16 +52,16 @@ export function BrandShieldSvg({ className = 'w-9 h-9' }) {
 
 export default function BrandLogo({ showTagline = true, size = 'md', centered = false }) {
   const sizes = {
-    sm: { icon: 'w-8 h-8', title: 'text-base', tag: 'text-[11px]' },
-    md: { icon: 'w-10 h-10', title: 'text-lg', tag: 'text-xs' },
-    lg: { icon: 'w-12 h-12', title: 'text-2xl', tag: 'text-sm' },
+    sm: { icon: 'w-7 h-7 sm:w-8 sm:h-8', title: 'text-[13px] sm:text-base leading-tight', tag: 'text-[10px] sm:text-[11px] leading-tight' },
+    md: { icon: 'w-10 h-10', title: 'text-lg leading-tight', tag: 'text-xs leading-tight' },
+    lg: { icon: 'w-12 h-12', title: 'text-2xl leading-tight', tag: 'text-sm leading-tight' },
   };
   const cfg = sizes[size] || sizes.md;
 
   return (
-    <div className={`flex items-center gap-3 ${centered ? 'justify-center text-left' : ''}`}>
+    <div className={`flex items-center gap-2 sm:gap-3 min-w-0 ${centered ? 'justify-center text-left' : ''}`}>
       <BrandShieldSvg className={`${cfg.icon} shrink-0`} />
-      <div>
+      <div className="min-w-0">
         <div className={`font-extrabold tracking-tight ${cfg.title}`} style={{ color: 'var(--text-primary)' }}>
           AI Website Detector
         </div>

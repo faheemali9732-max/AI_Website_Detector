@@ -1,0 +1,77 @@
+[
+  {
+    "key": "paypal",
+    "brand": "PayPal",
+    "officialDomains": [
+      "paypal.com"
+    ],
+    "referenceFile": "paypal.png",
+    "description": "PayPal structural login/header layout reference fixture"
+  },
+  {
+    "key": "google",
+    "brand": "Google",
+    "officialDomains": [
+      "google.com",
+      "accounts.google.com"
+    ],
+    "referenceFile": "google.png",
+    "description": "Google structural login/header layout reference fixture"
+  },
+  {
+    "key": "microsoft",
+    "brand": "Microsoft",
+    "officialDomains": [
+      "microsoft.com",
+      "login.microsoftonline.com"
+    ],
+    "referenceFile": "microsoft.png",
+    "description": "Microsoft structural login/header layout reference fixture"
+  },
+  {
+    "key": "amazon",
+    "brand": "Amazon",
+    "officialDomains": [
+      "amazon.com"
+    ],
+    "referenceFile": "amazon.png",
+    "description": "Amazon structural login/header layout reference fixture"
+  },
+  {
+    "key": "easypaisa",
+    "brand": "Easypaisa",
+    "officialDomains": [
+      "easypaisa.com.pk"
+    ],
+    "referenceFile": "easypaisa.png",
+    "description": "Easypaisa structural login/header layout reference fixture"
+  },
+  {
+    "key": "jazzcash",
+    "brand": "JazzCash",
+    "officialDomains": [
+      "jazzcash.com.pk"
+    ],
+    "referenceFile": "jazzcash.png",
+    "description": "JazzCash structural login/header layout reference fixture"
+  },
+  {
+    "key": "hbl",
+    "brand": "HBL",
+    "officialDomains": [
+      "hbl.com",
+      "hblibank.com"
+    ],
+    "referenceFile": "hbl.png",
+    "description": "HBL structural login/header layout reference fixture"
+  },
+  {
+    "key": "daraz",
+    "brand": "Daraz",
+    "officialDomains": [
+      "daraz.pk"
+    ],
+    "referenceFile": "daraz.png",
+    "description": "Daraz structural login/header layout reference fixture"
+  }
+]

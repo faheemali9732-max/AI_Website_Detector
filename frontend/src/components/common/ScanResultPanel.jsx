@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { jsPDF } from 'jspdf';
 import toast from 'react-hot-toast';
 import {
   Download,
@@ -13,6 +12,7 @@ import {
   Cpu,
   ChevronDown,
   ChevronUp,
+  History,
 } from 'lucide-react';
 import RiskBadge, { getRiskStyle } from './RiskBadge';
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
@@ -29,13 +29,32 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
   const [showRaw, setShowRaw] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
+  const [histLoading, setHistLoading] = useState(false);
+  const [historyIntel, setHistoryIntel] = useState(null);
 
   if (!scan || !result) return null;
+
+  const isWebScan = ['website', 'domain', 'link'].includes(scan?.scanType) || Boolean(result?.rawDetails?.domain);
+
+  const handleLoadHistoryIntel = async () => {
+    const targetDomain = result?.rawDetails?.domain || result?.rawDetails?.url || scan?.target;
+    if (!targetDomain) return;
+    setHistLoading(true);
+    try {
+      const res = await apiClient.post('/scans/history-intel', { target: targetDomain });
+      setHistoryIntel(res.data.data.historyIntel);
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Historical lookup unavailable.'));
+    } finally {
+      setHistLoading(false);
+    }
+  };
 
   const score = result.overallRiskScore;
   const { bar } = getRiskStyle(result.riskCategory);
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     doc.setFontSize(18);
     doc.text('AI Website Detector — Security Report', 14, 20);
@@ -806,6 +825,87 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
                 <div className="pt-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                   Image Similarity Comparison: {result.imageComparison.pairs.map((p) => `${p.fileA} vs ${p.fileB}: ${(p.similarityScore * 100).toFixed(1)}%`).join(' | ')}
                 </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(result.rawDetails?.redirectChain?.length > 0 || result.rawDetails?.htmlAnalysis?.inspected || isWebScan) && (
+        <div className="p-4 rounded-xl border space-y-3 text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-cyan-400 uppercase tracking-wider">Web Infrastructure, Redirects &amp; Historical Intelligence</span>
+            {isWebScan && (
+              <button
+                type="button"
+                onClick={handleLoadHistoryIntel}
+                disabled={histLoading}
+                className="px-3 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800/40 cursor-pointer"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <History className="w-3.5 h-3.5 text-purple-400" />
+                {histLoading ? 'Loading History...' : historyIntel ? 'Refresh History' : 'Load Domain History'}
+              </button>
+            )}
+          </div>
+
+          {result.rawDetails?.redirectChain?.length > 0 && (
+            <div className="space-y-1">
+              <div className="font-semibold">Redirect Chain ({result.rawDetails.redirectChain.length} hop(s))</div>
+              <div className="font-mono text-[11px] space-y-1 break-all" style={{ color: 'var(--text-secondary)' }}>
+                {result.rawDetails.redirectChain.map((hop, idx) => (
+                  <div key={idx}>
+                    {idx + 1}. {hop.from || hop.url} &rarr; [{hop.status || '3xx'}] {hop.to || hop.location || ''}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {result.rawDetails?.htmlAnalysis?.inspected && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              <div>Password/Login Inputs: <strong className="text-slate-200">{result.rawDetails.htmlAnalysis.credentialInputCount ?? (result.rawDetails.htmlAnalysis.hasPasswordInput ? 1 : 0)}</strong></div>
+              <div>Hidden Iframes: <strong className="text-slate-200">{result.rawDetails.htmlAnalysis.hiddenIframeCount ?? 0}</strong></div>
+              <div>Obfuscated Scripts: <strong className="text-slate-200">{result.rawDetails.htmlAnalysis.suspiciousScriptPatterns ?? 0}</strong></div>
+              <div>External Brand Clones: <strong className="text-slate-200">{result.rawDetails.htmlAnalysis.clonedBrandAssets?.length ?? 0}</strong></div>
+            </div>
+          )}
+
+          {result.rawDetails?.visualComparison?.available && (
+            <div className="p-3 rounded-lg border space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-purple-300">
+                  Visual Clone &amp; Layout Similarity ({result.rawDetails.visualComparison.comparedAgainst?.brand})
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/20 text-purple-300">
+                  {result.rawDetails.visualComparison.verdict}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                <div>Overall: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.overallSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+                <div>Layout: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.layoutSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+                <div>Logo Region: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.logoRegionSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+                <div>Palette: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.paletteSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+                <div>pHash: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.phashSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+                <div>dHash: <strong className="text-slate-200">{((result.rawDetails.visualComparison.metrics?.dhashSimilarity || 0) * 100).toFixed(1)}%</strong></div>
+              </div>
+              <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                {result.rawDetails.visualComparison.nonFraudDisclaimer}
+              </div>
+            </div>
+          )}
+
+          {historyIntel && (
+            <div className="pt-2 border-t space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="font-semibold text-purple-300">
+                Historical Timeline ({historyIntel.domain}) — Local Scans: {historyIntel.localHistoryCount} • Wayback Snapshots: {historyIntel.waybackArchive?.snapshotCount || 0} • CT Logs: {historyIntel.certificateLogs?.count || 0}
+              </div>
+              {historyIntel.timeline?.length > 0 && (
+                <ul className="space-y-1 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {historyIntel.timeline.slice(0, 8).map((ev, i) => (
+                    <li key={i}>• [{ev.source}] {ev.date ? new Date(ev.date).toLocaleDateString() : 'Unknown'} — {ev.event}</li>
+                  ))}
+                </ul>
               )}
             </div>
           )}

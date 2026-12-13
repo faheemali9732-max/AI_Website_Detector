@@ -21,7 +21,6 @@ import {
   AlertTriangle,
   ShieldAlert,
   HelpCircle,
-  PackageCheck,
   TrendingUp,
   Sparkles,
   Globe,
@@ -29,6 +28,7 @@ import {
   MessageSquareWarning,
   ArrowRight,
   Bell,
+  QrCode,
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
 import RiskBadge from '../../components/common/RiskBadge';
@@ -76,8 +76,8 @@ export default function DashboardOverviewPage() {
     { label: 'Suspicious Scans', value: totals.suspiciousScans, icon: AlertTriangle, color: 'text-amber-400' },
     { label: 'High-Risk Scans', value: totals.highRiskScans, icon: ShieldAlert, color: 'text-red-400' },
     { label: 'Inconclusive', value: totals.inconclusiveScans, icon: HelpCircle, color: 'text-slate-400' },
-    { label: 'Product Checks', value: totals.productChecks, icon: PackageCheck, color: 'text-cyan-400' },
-    { label: 'Price Comparisons', value: totals.priceComparisons, icon: TrendingUp, color: 'text-purple-400' },
+    { label: 'Web & Link Scans', value: totals.webAndLinkScans ?? 0, icon: TrendingUp, color: 'text-cyan-400' },
+    { label: 'QR & Brand Checks', value: totals.qrAndBrandScans ?? 0, icon: QrCode, color: 'text-purple-400' },
   ];
 
   const nonZeroPie = threatDistribution.filter((d) => d.value > 0);
@@ -109,16 +109,16 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3">
         {statCards.map((c) => {
           const Icon = c.icon;
           return (
-            <div key={c.label} className="surface-card p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            <div key={c.label} className="surface-card p-4 space-y-2 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-medium leading-tight" style={{ color: 'var(--text-secondary)' }}>
                   {c.label}
                 </span>
-                <Icon className={`w-4 h-4 ${c.color}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${c.color}`} />
               </div>
               <div className="text-2xl font-extrabold font-mono">{c.value}</div>
             </div>
@@ -127,8 +127,8 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="surface-card p-5 space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="surface-card p-5 space-y-3 min-w-0 overflow-hidden">
           <h2 className="text-sm font-bold">Threat Distribution</h2>
           <div className="h-56">
             {nonZeroPie.length === 0 ? (
@@ -150,7 +150,7 @@ export default function DashboardOverviewPage() {
           </div>
         </div>
 
-        <div className="surface-card p-5 space-y-3">
+        <div className="surface-card p-5 space-y-3 min-w-0 overflow-hidden">
           <h2 className="text-sm font-bold">Weekly Scan Activity</h2>
           <div className="h-56">
             {weeklyActivity.length === 0 ? (
@@ -172,7 +172,7 @@ export default function DashboardOverviewPage() {
           </div>
         </div>
 
-        <div className="surface-card p-5 space-y-3">
+        <div className="surface-card p-5 space-y-3 min-w-0 overflow-hidden md:col-span-2 xl:col-span-1">
           <h2 className="text-sm font-bold">Monthly Risk Trend</h2>
           <div className="h-56">
             {monthlyTrends.length === 0 ? (
@@ -196,7 +196,7 @@ export default function DashboardOverviewPage() {
 
       {/* Recent Scans, Notifications & Recommendations */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-7 surface-card p-5 space-y-4">
+        <div className="lg:col-span-7 surface-card p-5 space-y-4 min-w-0">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold">Recent Scans</h2>
             <Link to="/dashboard/history" className="text-xs text-cyan-400 hover:underline inline-flex items-center gap-1">
@@ -213,10 +213,10 @@ export default function DashboardOverviewPage() {
                 <Link
                   key={s._id}
                   to={`/dashboard/history/${s._id}`}
-                  className="flex items-center justify-between gap-3 p-3 rounded-xl border hover:border-cyan-500/40 transition"
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 p-3 rounded-xl border hover:border-cyan-500/40 transition"
                   style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-xs font-bold uppercase text-cyan-400">{s.scanType}</div>
                     <div className="text-sm font-medium truncate">{s.target}</div>
                     <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
@@ -230,7 +230,7 @@ export default function DashboardOverviewPage() {
           )}
         </div>
 
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-6 min-w-0">
           <div className="surface-card p-5 space-y-3">
             <h2 className="text-sm font-bold flex items-center gap-2">
               <Bell className="w-4 h-4 text-cyan-400" /> Latest Notifications

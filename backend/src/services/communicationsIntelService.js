@@ -123,6 +123,41 @@ const SCAM_MESSAGE_RULES = [
     weight: 16,
     regex: /https?:\/\/[^\s]+|bit\.ly\/|tinyurl\.com\//i,
   },
+  {
+    code: 'PAKISTAN_WALLET_IMPERSONATION',
+    title: 'Pakistan Digital Wallet Impersonation (JazzCash / Easypaisa / NayaPay / SadaPay)',
+    severity: 'critical',
+    weight: 36,
+    regex: /\b(jazzcash|easypaisa|nayapay|sadapay|zindigi)\b.{0,80}\b(mpin|otp|pin|block|verify|suspended|upgrade|biometric|raqam|bhejen|limit)\b/i,
+  },
+  {
+    code: 'PAKISTAN_BANK_IMPERSONATION',
+    title: 'Pakistan Banking Verification / Biometric Block Scam',
+    severity: 'critical',
+    weight: 36,
+    regex: /\b(hbl|ubl|mcb|meezan bank|bank alfalah|allied bank|askari bank|state bank|sbp|raast)\b.{0,80}\b(biometric|cnic|otp|pin|verify|suspend|dormant|update|tax|tasdeeq)\b/i,
+  },
+  {
+    code: 'PAKISTAN_GOVT_IMPERSONATION',
+    title: 'Pakistan Government / Agency Impersonation Bait (NADRA / BISP / Ehsaas / FBR / FIA)',
+    severity: 'high',
+    weight: 32,
+    regex: /\b(nadra|bisp|ehsaas|benazir income|fbr|fia cyber|pta device|kamyab jawan|pm youth loan)\b.{0,80}\b(fee|charges|verify|approved|cash|25000|14000|imdad|tax|block|register|click)\b/i,
+  },
+  {
+    code: 'PAKISTAN_COURIER_CUSTOMS_SCAM',
+    title: 'Pakistan Courier / Parcel / Customs Clearance Scam',
+    severity: 'high',
+    weight: 28,
+    regex: /\b(tcs|leopards|pakistan post|m&p|trax|customs pakistan|fbr customs)\b.{0,80}\b(parcel|customs|clearance|duty|fee|cod|address update|held)\b/i,
+  },
+  {
+    code: 'PAKISTAN_SCAM_URDU_PATTERNS',
+    title: 'Urdu / Roman Urdu Fraud & Urgency Patterns',
+    severity: 'high',
+    weight: 28,
+    regex: /\b(apka account|aap ka account|band ho jayega|biometric tasdeeq|imdad hasil|muft data|raqam bhejen|ghar baithe kamayen|sirf aj|fori tor par)\b|اکاؤنٹ بند|فوری تصدیق|بایومیٹرک|گھر بیٹھے کمائیں|انعام نکل/i,
+  },
 ];
 
 function analyzeTextWithPatterns(text = '') {
@@ -270,7 +305,11 @@ async function analyzeSmsWhatsapp({ messageText = '', channel = 'sms' }) {
   }
 
   const containsUrduScript = /[\u0600-\u06FF]/.test(messageText);
-  const detectedLanguage = containsUrduScript ? 'Urdu' : /\b(bhejen|inaam|jeeto|paisay|apka|band|tasdeeq)\b/i.test(messageText) ? 'Roman Urdu' : 'English';
+  const detectedLanguage = containsUrduScript
+    ? 'Urdu'
+    : /\b(bhejen|inaam|jeeto|paisay|apka|aap ka|band ho jayega|tasdeeq|raqam|imdad|kamayen|fori|sirf)\b/i.test(messageText)
+      ? 'Roman Urdu'
+      : 'English';
 
   return buildExplainableReport({
     factors,
