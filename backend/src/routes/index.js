@@ -4,6 +4,7 @@ const scanRoutes = require('./scanRoutes');
 const platformRoutes = require('./platformRoutes');
 const adminRoutes = require('./adminRoutes');
 const scanController = require('../controllers/scanController');
+const platformController = require('../controllers/platformController');
 const { requireAuth } = require('../middleware/authMiddleware');
 const { getDatabaseStatus } = require('../config/db');
 const { getAiEngineHealth } = require('../services/aiEngineClient');
@@ -37,6 +38,9 @@ router.get('/ready', (_req, res) => {
   }
   return sendSuccess(res, { message: 'Service is ready.', data: { ready: true, mode: db.mode } });
 });
+
+router.get('/monitoring/cron/run', platformController.runScheduledMonitorsCron);
+router.post('/monitoring/cron/run', platformController.runScheduledMonitorsCron);
 
 router.use('/auth', authRoutes);
 router.use('/scans', scanRoutes);

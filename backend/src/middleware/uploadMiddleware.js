@@ -1,11 +1,22 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const AppError = require('../utils/AppError');
 
-const QUARANTINE_DIR = path.resolve(__dirname, '../../uploads/quarantine');
-fs.mkdirSync(QUARANTINE_DIR, { recursive: true });
+const QUARANTINE_DIR = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'ai-website-detector-quarantine')
+  : path.resolve(__dirname, '../../uploads/quarantine');
+
+function ensureQuarantineDir() {
+  try {
+    fs.mkdirSync(QUARANTINE_DIR, { recursive: true });
+  } catch {
+    // Fallback if parent FS is restricted during static analysis
+  }
+}
+ensureQuarantineDir();
 
 const DANGEROUS_EXTENSIONS = new Set([
   '.exe',
@@ -30,6 +41,7 @@ const ALLOWED_MIME_PREFIXES = ['image/', 'video/mp4', 'video/webm', 'application
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
+    ensureQuarantineDir();
     cb(null, QUARANTINE_DIR);
   },
   filename: (_req, file, cb) => {
@@ -40,10 +52,11 @@ const storage = multer.diskStorage({
 });
 
 function createUploadMiddleware({ maxSizeMb = 10, allowedTypes = 'general', maxFiles = 1 } = {}) {
+  const effectiveMaxMb = process.env.VERCEL ? Math.min(maxSizeMb, 4) : maxSizeMb;
   return multer({
     storage,
     limits: {
-      fileSize: maxSizeMb * 1024 * 1024,
+      fileSize: effectiveMaxMb * 1024 * 1024,
       files: maxFiles,
     },
     fileFilter: (_req, file, cb) => {

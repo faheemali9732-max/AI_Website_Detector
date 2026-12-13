@@ -169,7 +169,14 @@ export default function DashboardLayout() {
       toast(ann.title, { icon: '📢' });
       dispatch(fetchNotifications());
     });
+    // Serverless notification fallback: poll silently only while Socket.IO is disconnected
+    const pollTimer = setInterval(() => {
+      if (!sock?.connected && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        dispatch(fetchNotifications());
+      }
+    }, 25000);
     return () => {
+      clearInterval(pollTimer);
       disconnectSocket();
     };
   }, [dispatch]);

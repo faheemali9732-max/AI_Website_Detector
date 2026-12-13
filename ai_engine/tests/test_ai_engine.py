@@ -6,8 +6,13 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import create_app
+from app import app as wsgi_app, create_app
 from feature_extraction.url_features import extract_url_features
+
+
+def test_wsgi_app_exported():
+    assert wsgi_app is not None
+    assert wsgi_app.test_client().get('/health').status_code == 200
 
 
 def test_url_feature_extraction():

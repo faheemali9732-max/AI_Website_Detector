@@ -8,6 +8,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 const NODE_ENV = process.env.NODE_ENV || 'development';
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
+const isVercel = Boolean(process.env.VERCEL);
 
 function requireSecret(name, fallbackForTest) {
   const val = process.env[name];
@@ -38,6 +39,7 @@ const config = {
   env: NODE_ENV,
   isProd,
   isTest,
+  isVercel,
   host: process.env.HOST || '0.0.0.0',
   port: Number(process.env.PORT || process.env.BACKEND_PORT || 5000),
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
@@ -53,9 +55,10 @@ const config = {
     rememberRefreshExpiresIn: process.env.JWT_REMEMBER_REFRESH_EXPIRES_IN || '30d',
   },
   csrfSecret: requireSecret('CSRF_SECRET', 'test_csrf_secret_minimum_32_characters_long_key'),
+  cronSecret: (process.env.CRON_SECRET || '').trim(),
   cookies: {
     secure: process.env.COOKIE_SECURE === 'true' || isProd,
-    sameSite: process.env.COOKIE_SAME_SITE || (isProd ? 'strict' : 'lax'),
+    sameSite: process.env.COOKIE_SAME_SITE || (isVercel && isProd ? 'lax' : isProd ? 'strict' : 'lax'),
   },
   allowDevOtpPreview: !isProd && process.env.ALLOW_DEV_OTP_PREVIEW !== 'false',
   email: {

@@ -152,7 +152,9 @@ def create_app(model_dir: Path = None) -> Flask:
     return app
 
 
+app = create_app()
+
+
 if __name__ == '__main__':
-    flask_app = create_app()
     print(f'[AI Website Detector] Python AI Engine API listening on http://{AI_ENGINE_HOST}:{AI_ENGINE_PORT}/ (React Frontend UI: {FRONTEND_URL}/)')
-    flask_app.run(host=AI_ENGINE_HOST, port=AI_ENGINE_PORT, debug=False)
+    app.run(host=AI_ENGINE_HOST, port=AI_ENGINE_PORT, debug=False)

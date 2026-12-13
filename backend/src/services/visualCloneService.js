@@ -7,17 +7,24 @@ const { assertSafeExternalUrl } = require('../security/ssrfGuard');
 const { buildExplainableReport } = require('./riskScoringService');
 
 const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/visualReferences');
-let cachedManifest = null;
+const STATIC_FIXTURES_MANIFEST = require('../fixtures/visualReferences/manifest.json');
+const STATIC_FIXTURE_FILES = {
+  'paypal.png': path.join(__dirname, '../fixtures/visualReferences/paypal.png'),
+  'google.png': path.join(__dirname, '../fixtures/visualReferences/google.png'),
+  'microsoft.png': path.join(__dirname, '../fixtures/visualReferences/microsoft.png'),
+  'amazon.png': path.join(__dirname, '../fixtures/visualReferences/amazon.png'),
+  'easypaisa.png': path.join(__dirname, '../fixtures/visualReferences/easypaisa.png'),
+  'jazzcash.png': path.join(__dirname, '../fixtures/visualReferences/jazzcash.png'),
+  'hbl.png': path.join(__dirname, '../fixtures/visualReferences/hbl.png'),
+  'daraz.png': path.join(__dirname, '../fixtures/visualReferences/daraz.png'),
+};
 
 function loadBrandVisualFixtures() {
-  if (cachedManifest) return cachedManifest;
-  try {
-    const raw = fs.readFileSync(path.join(FIXTURES_DIR, 'manifest.json'), 'utf8');
-    cachedManifest = JSON.parse(raw);
-  } catch {
-    cachedManifest = [];
-  }
-  return cachedManifest;
+  return Array.isArray(STATIC_FIXTURES_MANIFEST) ? STATIC_FIXTURES_MANIFEST : [];
+}
+
+function resolveFixturePath(fileName) {
+  return STATIC_FIXTURE_FILES[fileName] || path.join(FIXTURES_DIR, fileName);
 }
 
 function getHostFromUrl(rawUrl = '') {
@@ -283,7 +290,7 @@ async function analyzeVisualClone({
 
     let bestMatch = null;
     for (const meta of pool) {
-      const refPath = path.join(FIXTURES_DIR, meta.referenceFile);
+      const refPath = resolveFixturePath(meta.referenceFile);
       if (!fs.existsSync(refPath)) continue;
       const refBuf = await fs.promises.readFile(refPath);
       const res = await compareVisualCloneBuffers({

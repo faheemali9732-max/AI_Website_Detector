@@ -389,4 +389,49 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
       else process.env.ENABLE_AI_IN_TESTS = prevEnableAi;
     }
   });
+
+  it('validates Vercel Multi-Service configuration, serverless Express handler export, and authenticated monitoring cron endpoint', async () => {
+    const rootVercel = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../vercel.json'), 'utf8'));
+    expect(rootVercel.services.frontend.framework).toBe('vite');
+    expect(rootVercel.services.backend.framework).toBe('express');
+    expect(rootVercel.services.backend.entrypoint).toBe('api/index.js');
+    expect(rootVercel.services.backend.bindings[0]).toMatchObject({
+      type: 'service',
+      service: 'ai_engine',
+      format: 'url',
+      env: 'AI_SERVICE_URL',
+    });
+    expect(rootVercel.services.ai_engine.framework).toBe('flask');
+    expect(rootVercel.services.ai_engine.entrypoint).toBe('app:app');
+    expect(rootVercel.rewrites[0].destination.service).toBe('backend');
+    expect(rootVercel.rewrites[1].destination.service).toBe('frontend');
+
+    // Serverless entrypoint exports callable async handler cleanly without calling app.listen()
+    const serverlessHandler = require('../api/index.js');
+    expect(typeof serverlessHandler).toBe('function');
+
+    // Unconfigured CRON_SECRET rejects cleanly (503)
+    const config = require('../src/config/env');
+    const prevCronSecret = config.cronSecret;
+    try {
+      config.cronSecret = '';
+      await request(app).get('/api/v1/monitoring/cron/run').expect(503);
+
+      config.cronSecret = 'test_vercel_cron_secret_123456';
+      await request(app).post('/api/v1/monitoring/cron/run').expect(401);
+      await request(app)
+        .post('/api/v1/monitoring/cron/run')
+        .set('Authorization', 'Bearer wrong_secret')
+        .expect(401);
+
+      const okRes = await request(app)
+        .get('/api/v1/monitoring/cron/run')
+        .set('Authorization', 'Bearer test_vercel_cron_secret_123456')
+        .expect(200);
+      expect(okRes.body.success).toBe(true);
+      expect(okRes.body.data.checkedAt).toBeTruthy();
+    } finally {
+      config.cronSecret = prevCronSecret;
+    }
+  });
 });

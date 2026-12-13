@@ -11,8 +11,8 @@ const {
   Feedback,
   AuditLog,
 } = require('../models');
-const { normalizePhone } = require('../security/cryptoUtils');
-const { evaluatePasswordStrength } = require('../security/cryptoUtils');
+const config = require('../config/env');
+const { normalizePhone, evaluatePasswordStrength, timingSafeEqualStr } = require('../security/cryptoUtils');
 const { cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
 const { processEvidenceFiles, parseStructuredEntitiesFromText } = require('../services/evidenceProcessingService');
 const { analyzeQrEvidence } = require('../services/qrEvidenceService');
@@ -23,6 +23,7 @@ const {
   listMonitoredSites,
   toggleOrDeleteMonitoredSite,
   runMonitorCheck,
+  processDueMonitors,
 } = require('../services/websiteMonitoringService');
 const { sendSuccess } = require('../utils/apiResponse');
 const AppError = require('../utils/AppError');
@@ -551,6 +552,27 @@ async function deleteMonitoredSite(req, res, next) {
   }
 }
 
+async function runScheduledMonitorsCron(req, res, next) {
+  try {
+    if (!config.cronSecret) {
+      throw new AppError('CRON_SECRET is not configured on the backend environment.', 503, 'CRON_UNCONFIGURED');
+    }
+    const authHeader = String(req.headers.authorization || '');
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const provided = String(bearer || req.headers['x-cron-secret'] || '').trim();
+    if (!provided || !timingSafeEqualStr(provided, config.cronSecret)) {
+      throw new AppError('Unauthorized scheduled monitoring cron trigger.', 401, 'UNAUTHORIZED_CRON');
+    }
+    await processDueMonitors();
+    return sendSuccess(res, {
+      message: 'Due website monitor checks completed.',
+      data: { checkedAt: new Date().toISOString() },
+    });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getDashboardStats,
   getProfile,
@@ -579,4 +601,5 @@ module.exports = {
   updateMonitoredSite,
   triggerMonitoredSiteCheck,
   deleteMonitoredSite,
+  runScheduledMonitorsCron,
 };

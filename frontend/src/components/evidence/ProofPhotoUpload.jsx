@@ -37,6 +37,30 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+async function compressLargeImageIfNeeded(file, maxSide = 1600, quality = 0.84) {
+  if (!file || file.size <= 1.8 * 1024 * 1024 || typeof document === 'undefined' || typeof window?.createImageBitmap !== 'function') {
+    return file;
+  }
+  try {
+    const bmp = await window.createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+    const w = Math.max(1, Math.round((bmp.width || 1) * scale));
+    const h = Math.max(1, Math.round((bmp.height || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d')?.drawImage(bmp, 0, 0, w, h);
+    if (typeof bmp.close === 'function') bmp.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    if (blob && blob.size < file.size) {
+      return new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), { type: 'image/jpeg', lastModified: Date.now() });
+    }
+  } catch {
+    // Preserve original file if canvas compression is unavailable
+  }
+  return file;
+}
+
 export default function ProofPhotoUpload({
   title = 'Proof Photo & Supporting Evidence Upload',
   subtitle = 'Drag & drop, browse, paste screenshot (Ctrl+V), or capture via camera.',
@@ -150,20 +174,21 @@ export default function ProofPhotoUpload({
     }
   };
 
-  const addFiles = (incomingList, opts = {}) => {
+  const addFiles = async (incomingList, opts = {}) => {
     setUploadError('');
     const list = Array.from(incomingList || []);
     if (!list.length) return;
 
     const existingSigs = new Set(files.map((item) => item.fileSig).filter(Boolean));
     const accepted = [];
-    for (const f of list) {
-      const isAllowedImg = ALLOWED_IMAGE_MIME.has(f.type);
-      const isAllowedExtra = acceptExtraMime.includes(f.type) || f.name.toLowerCase().endsWith('.eml');
+    for (const rawFile of list) {
+      const isAllowedImg = ALLOWED_IMAGE_MIME.has(rawFile.type);
+      const isAllowedExtra = acceptExtraMime.includes(rawFile.type) || rawFile.name.toLowerCase().endsWith('.eml');
       if (!isAllowedImg && !isAllowedExtra) {
-        setUploadError(`Unsupported format for "${f.name}". Allowed: PNG, JPG, JPEG, WEBP${acceptExtraMime.length ? ', EML/PDF' : ''}.`);
+        setUploadError(`Unsupported format for "${rawFile.name}". Allowed: PNG, JPG, JPEG, WEBP${acceptExtraMime.length ? ', EML/PDF' : ''}.`);
         continue;
       }
+      const f = isAllowedImg && rawFile.size > 1.8 * 1024 * 1024 ? await compressLargeImageIfNeeded(rawFile) : rawFile;
       if (f.size > maxSizeMb * 1024 * 1024) {
         setUploadError(`"${f.name}" exceeds maximum size of ${maxSizeMb} MB.`);
         continue;
