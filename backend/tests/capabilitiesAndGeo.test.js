@@ -403,11 +403,14 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     });
     expect(rootVercel.services.ai_engine.framework).toBe('flask');
     expect(rootVercel.services.ai_engine.entrypoint).toBe('app:app');
+    expect(rootVercel.services.frontend.rewrites).toEqual([
+      { source: '/(.*)', destination: '/index.html' },
+    ]);
     expect(rootVercel.rewrites[0].destination.service).toBe('backend');
     expect(rootVercel.rewrites[1].destination.service).toBe('frontend');
     const spaFallback = rootVercel.rewrites[rootVercel.rewrites.length - 1];
     expect(spaFallback.source).toBe('/(.*)');
-    expect(spaFallback.destination).toEqual({ service: 'frontend', path: '/index.html' });
+    expect(spaFallback.destination).toEqual({ service: 'frontend' });
 
     // Unauthorized CORS origin returns HTTP 403 CORS_FORBIDDEN (not 500)
     const corsRes = await request(app)

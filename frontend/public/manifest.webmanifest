@@ -1,7 +1,7 @@
 {
   "name": "AI Website Detector",
   "short_name": "AI Detector",
-  "description": "Detect. Verify. Protect. AI cybersecurity, phishing detection, live QR/barcode scanning, and digital verification platform.",
+  "description": "Detect. Verify. Protect. AI cybersecurity, phishing detection, visual clone analysis, and digital verification platform.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -37,9 +37,9 @@
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Product & Barcode Verification",
-      "short_name": "Product Scan",
-      "url": "/dashboard/product",
+      "name": "Website Security Scanner",
+      "short_name": "Website Scan",
+      "url": "/dashboard/website",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
