@@ -32,9 +32,22 @@
       }
     },
     {
-      "source": "/(.*)",
+      "source": "/assets/(.*)",
       "destination": {
         "service": "frontend"
+      }
+    },
+    {
+      "source": "/(favicon\\.svg|app-icon\\.ico|icon-192\\.png|icon-512\\.png|manifest\\.webmanifest|sw\\.js|robots\\.txt)",
+      "destination": {
+        "service": "frontend"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "frontend",
+        "path": "/index.html"
       }
     }
   ],

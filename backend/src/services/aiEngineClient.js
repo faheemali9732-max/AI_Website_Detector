@@ -1,7 +1,7 @@
 const axios = require('axios');
 const config = require('../config/env');
 
-async function callAiEngine(endpointPath, payload = {}, timeoutMs = 6000) {
+async function callAiEngine(endpointPath, payload = {}, timeoutMs = 9500) {
   if (config.isTest && process.env.ENABLE_AI_IN_TESTS !== 'true') {
     return {
       available: false,
@@ -48,7 +48,7 @@ async function callAiEngine(endpointPath, payload = {}, timeoutMs = 6000) {
 
 async function getAiEngineHealth() {
   try {
-    const res = await axios.get(`${config.aiServiceUrl}/health`, { timeout: 2500 });
+    const res = await axios.get(`${config.aiServiceUrl}/health`, { timeout: 7500 });
     return {
       available: res.status === 200,
       status: res.status === 200 ? 'ok' : 'degraded',

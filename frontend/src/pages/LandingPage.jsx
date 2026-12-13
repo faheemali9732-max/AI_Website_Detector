@@ -23,8 +23,8 @@ const CAPABILITIES = [
   },
   {
     icon: ShoppingBag,
-    title: 'Product & Price Intelligence',
-    desc: 'Verify GS1 barcodes, detect replica terms, track PKR/USD/EUR/GBP prices, and expose inflated fake discounts.',
+    title: 'Website Monitoring & Geo-Location',
+    desc: 'Schedule consent-based website monitoring, resolve server IPv4/IPv6 geolocation and CDNs, inspect visual clones, and audit shopping scams.',
   },
   {
     icon: MessageSquareWarning,
@@ -114,8 +114,8 @@ export default function LandingPage() {
                 Detect. Verify. Protect.
               </p>
               <p className="text-base sm:text-lg max-w-2xl leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Verify suspicious websites, expanded links, e-commerce sellers, counterfeit products, fake discounts,
-                phishing emails, SMS/WhatsApp scams, QR codes, and digital media using explainable machine learning
+                Verify suspicious websites, fake login pages, visual clones, expanded links, e-commerce sellers,
+                phishing emails, SMS/WhatsApp scams, QR codes, and server geolocation using explainable machine learning
                 and passive threat intelligence.
               </p>
 
@@ -166,7 +166,7 @@ export default function LandingPage() {
                   {[
                     { label: 'URL & Homograph Analysis', tag: 'ML + Heuristics', color: 'text-cyan-400' },
                     { label: 'TLS/SSL & RDAP Domain Age', tag: 'Passive Inspection', color: 'text-blue-400' },
-                    { label: 'Product & Fake Discount Audit', tag: 'PKR / USD / EUR / GBP', color: 'text-purple-400' },
+                    { label: 'Visual Clone & Geo-Location', tag: 'CV + IP / RDAP', color: 'text-purple-400' },
                     { label: 'Multilingual Scam NLP', tag: 'EN / UR / Roman Urdu', color: 'text-emerald-400' },
                   ].map((row) => (
                     <div

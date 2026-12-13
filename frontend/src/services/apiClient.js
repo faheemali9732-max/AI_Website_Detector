@@ -13,6 +13,30 @@ function normalizeApiBaseUrl(rawUrl) {
 const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 let inMemoryCsrfToken = null;
+const SESSION_HINT_KEY = 'awd_session_active';
+let inMemorySessionHint = false;
+
+export function hasSessionHint() {
+  try {
+    if (typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function') {
+      return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+  return inMemorySessionHint;
+}
+
+export function setSessionHint(active) {
+  inMemorySessionHint = Boolean(active);
+  try {
+    if (typeof window === 'undefined' || typeof window.localStorage?.setItem !== 'function') return;
+    if (active) window.localStorage.setItem(SESSION_HINT_KEY, '1');
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+}
 
 export function setCsrfToken(token) {
   if (token) inMemoryCsrfToken = token;
@@ -48,12 +72,24 @@ apiClient.interceptors.response.use(
   (response) => {
     const newCsrf = response.data?.data?.csrfToken;
     if (newCsrf) setCsrfToken(newCsrf);
+    const reqUrl = response.config?.url || '';
+    if (reqUrl.includes('/auth/logout')) {
+      setSessionHint(false);
+    } else if (response.data?.data?.user && (reqUrl.includes('/auth/login') || reqUrl.includes('/auth/verify-otp') || reqUrl.includes('/auth/me') || reqUrl.includes('/auth/refresh'))) {
+      setSessionHint(true);
+    }
     return response;
   },
   async (error) => {
     const original = error.config;
     const status = error.response?.status;
-    const isAuthRoute = original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh');
+    const reqUrl = original?.url || '';
+    const isAuthRoute = reqUrl.includes('/auth/login') || reqUrl.includes('/auth/refresh');
+    const isGuestSessionProbe = reqUrl.includes('/auth/me') && !hasSessionHint();
+
+    if (status === 401 && isGuestSessionProbe) {
+      return Promise.reject(error);
+    }
 
     if (status === 401 && !original._retry && !isAuthRoute) {
       if (isRefreshing) {
@@ -69,10 +105,12 @@ apiClient.interceptors.response.use(
         const refreshRes = await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
         const csrf = refreshRes.data?.data?.csrfToken;
         if (csrf) setCsrfToken(csrf);
+        setSessionHint(true);
         refreshWaitQueue.forEach((p) => p.resolve());
         refreshWaitQueue = [];
         return apiClient(original);
       } catch (refreshErr) {
+        setSessionHint(false);
         refreshWaitQueue.forEach((p) => p.reject(refreshErr));
         refreshWaitQueue = [];
         return Promise.reject(refreshErr);

@@ -22,7 +22,8 @@ def test_url_feature_extraction():
     assert feats['sensitive_keyword_count'] >= 2
 
 
-def test_missing_model_handling(tmp_path):
+def test_missing_model_handling(tmp_path, monkeypatch):
+    monkeypatch.delenv('AI_INTERNAL_SECRET', raising=False)
     app = create_app(model_dir=tmp_path)
     client = app.test_client()
 
@@ -31,7 +32,8 @@ def test_missing_model_handling(tmp_path):
     assert res.get_json()['success'] is False
 
 
-def test_prediction_and_image_endpoints():
+def test_prediction_and_image_endpoints(monkeypatch):
+    monkeypatch.delenv('AI_INTERNAL_SECRET', raising=False)
     app = create_app()
     client = app.test_client()
 

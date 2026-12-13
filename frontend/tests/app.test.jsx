@@ -23,12 +23,16 @@ function renderWithProviders(ui) {
 }
 
 describe('AI Website Detector Frontend Suite', () => {
-  it('renders Landing Page with exact official identity and Login/Register buttons', () => {
+  it('renders Landing Page with exact official identity, Login/Register buttons, and current feature descriptions', () => {
     renderWithProviders(<LandingPage />);
     expect(screen.getAllByText('AI Website Detector').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Detect. Verify. Protect.').length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /Login/i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Register/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Product & Price Intelligence/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Product & Fake Discount Audit/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/GS1 barcodes/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Website Monitoring & Geo-Location/i)).toBeInTheDocument();
   });
 
   it('renders Login form with browser password-manager autofill attributes and Show/Hide toggle', () => {
@@ -80,5 +84,44 @@ describe('AI Website Detector Frontend Suite', () => {
     );
     expect(screen.getAllByText(/15\/100/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/HTTPS Enabled/i)).toBeInTheDocument();
+  });
+
+  it('does not trigger redundant /auth/refresh for confirmed guest 401 on /auth/me, while still restoring authenticated sessions', async () => {
+    const { default: apiClient, hasSessionHint, setSessionHint } = await import('../src/services/apiClient');
+    const axios = (await import('axios')).default;
+    const origAdapter = apiClient.defaults.adapter;
+    const origAxiosPost = axios.post;
+    const calls = [];
+    setSessionHint(false);
+
+    axios.post = async (url) => {
+      calls.push(url);
+      return { status: 200, data: { data: { csrfToken: 'csrf-refreshed' } } };
+    };
+    apiClient.defaults.adapter = async (cfg) => {
+      calls.push(cfg.url);
+      if (hasSessionHint() && cfg._retry) {
+        return { status: 200, data: { data: { user: { id: 'u1' } } }, headers: {}, config: cfg };
+      }
+      const err = new Error('Unauthorized');
+      err.config = cfg;
+      err.response = { status: 401, data: { error: { code: 'UNAUTHORIZED' } } };
+      throw err;
+    };
+
+    try {
+      await expect(apiClient.get('/auth/me')).rejects.toBeTruthy();
+      expect(calls).toEqual(['/auth/me']);
+
+      calls.length = 0;
+      setSessionHint(true);
+      const restored = await apiClient.get('/auth/me');
+      expect(restored.status).toBe(200);
+      expect(calls.some((u) => String(u).includes('/auth/refresh'))).toBe(true);
+    } finally {
+      apiClient.defaults.adapter = origAdapter;
+      axios.post = origAxiosPost;
+      setSessionHint(false);
+    }
   });
 });

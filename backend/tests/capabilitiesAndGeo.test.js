@@ -405,6 +405,22 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     expect(rootVercel.services.ai_engine.entrypoint).toBe('app:app');
     expect(rootVercel.rewrites[0].destination.service).toBe('backend');
     expect(rootVercel.rewrites[1].destination.service).toBe('frontend');
+    const spaFallback = rootVercel.rewrites[rootVercel.rewrites.length - 1];
+    expect(spaFallback.source).toBe('/(.*)');
+    expect(spaFallback.destination).toEqual({ service: 'frontend', path: '/index.html' });
+
+    // Unauthorized CORS origin returns HTTP 403 CORS_FORBIDDEN (not 500)
+    const corsRes = await request(app)
+      .post('/api/v1/auth/login')
+      .set('Origin', 'https://evil-untrusted-origin.example')
+      .send({});
+    expect(corsRes.status).toBe(403);
+    expect(corsRes.body.error.code).toBe('CORS_FORBIDDEN');
+
+    // AI Engine cold-start timeouts increased & unreachable degrades gracefully
+    const aiClientSrc = fs.readFileSync(path.resolve(__dirname, '../src/services/aiEngineClient.js'), 'utf8');
+    expect(aiClientSrc).toContain('timeout: 7500');
+    expect(aiClientSrc).toContain('timeoutMs = 9500');
 
     // Serverless entrypoint exports callable async handler cleanly without calling app.listen()
     const serverlessHandler = require('../api/index.js');
