@@ -425,6 +425,35 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     expect(aiClientSrc).toContain('timeout: 7500');
     expect(aiClientSrc).toContain('timeoutMs = 9500');
 
+    const axios = require('axios');
+    const { getAiEngineHealth } = require('../src/services/aiEngineClient');
+    const origGet = axios.get;
+    try {
+      let attempts = 0;
+      axios.get = async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          const e = new Error('timeout of 7500ms exceeded');
+          e.code = 'ECONNABORTED';
+          throw e;
+        }
+        return { status: 200, data: { status: 'ok' } };
+      };
+      const recovered = await getAiEngineHealth();
+      expect(recovered.available).toBe(true);
+      expect(attempts).toBe(2);
+
+      axios.get = async () => {
+        const e = new Error('connect ECONNREFUSED');
+        e.code = 'ECONNREFUSED';
+        throw e;
+      };
+      const down = await getAiEngineHealth();
+      expect(down.available).toBe(false);
+    } finally {
+      axios.get = origGet;
+    }
+
     // Serverless entrypoint exports callable async handler cleanly without calling app.listen()
     const serverlessHandler = require('../api/index.js');
     expect(typeof serverlessHandler).toBe('function');

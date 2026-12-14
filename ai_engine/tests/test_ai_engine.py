@@ -141,3 +141,20 @@ def test_internal_secret_enforcement(monkeypatch):
         headers={'X-AI-Internal-Secret': 'super_secret_render_bridge_token_2026'},
     )
     assert authorized.status_code in (200, 503)
+
+
+def test_lazy_health_ready_and_on_demand_model_loading(monkeypatch):
+    monkeypatch.delenv('AI_INTERNAL_SECRET', raising=False)
+    lazy_app = create_app()
+    client = lazy_app.test_client()
+
+    health = client.get('/health').get_json()
+    assert health['models']['url']['ready'] is True
+    assert health['models']['url']['loaded'] is False
+
+    pred = client.post('/predict/url', json={'url': 'https://example.com'})
+    assert pred.status_code == 200
+    assert pred.get_json()['data']['available'] is True
+
+    after = client.get('/health').get_json()
+    assert after['models']['url']['loaded'] is True

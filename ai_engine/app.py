@@ -9,12 +9,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config.settings import AI_ENGINE_HOST, AI_ENGINE_PORT, FRONTEND_URL
 from prediction.predictor import ModelRegistry
-from services.image_forensics import (
-    analyze_image_bytes,
-    analyze_video_container_bytes,
-    compare_visual_images,
-    decode_base64_image,
-)
+
+_image_forensics_mod = None
+
+
+def _get_image_forensics():
+    global _image_forensics_mod
+    if _image_forensics_mod is None:
+        from services import image_forensics as mod
+        _image_forensics_mod = mod
+    return _image_forensics_mod
 
 
 def create_app(model_dir: Path = None) -> Flask:
@@ -60,6 +64,7 @@ def create_app(model_dir: Path = None) -> Flask:
 
     @app.get('/models/info')
     def models_info():
+        registry.load_all()
         return jsonify({
             'success': True,
             'data': {
@@ -108,8 +113,9 @@ def create_app(model_dir: Path = None) -> Flask:
         if not b64:
             return jsonify({'success': False, 'error': 'Field "image_base64" is required.'}), 400
         try:
-            raw = decode_base64_image(b64)
-            data = analyze_image_bytes(raw, mode='image')
+            forensics = _get_image_forensics()
+            raw = forensics.decode_base64_image(b64)
+            data = forensics.analyze_image_bytes(raw, mode='image')
             return jsonify({'success': True, 'data': data})
         except Exception as exc:
             return jsonify({'success': False, 'error': f'Invalid image input: {exc}'}), 400
@@ -123,12 +129,13 @@ def create_app(model_dir: Path = None) -> Flask:
         if not b64:
             return jsonify({'success': False, 'error': 'Field "image_base64" is required.'}), 400
         try:
-            raw = decode_base64_image(b64)
+            forensics = _get_image_forensics()
+            raw = forensics.decode_base64_image(b64)
             is_video = mime_type in ('video/mp4', 'video/webm') or filename.endswith(('.mp4', '.webm')) or raw[:4] == b'\x1a\x45\xdf\xa3' or raw[4:8] == b'ftyp'
             if is_video:
-                data = analyze_video_container_bytes(raw, mime_type=mime_type, filename=filename)
+                data = forensics.analyze_video_container_bytes(raw, mime_type=mime_type, filename=filename)
             else:
-                data = analyze_image_bytes(raw, mode='deepfake')
+                data = forensics.analyze_image_bytes(raw, mode='deepfake')
             return jsonify({'success': True, 'data': data})
         except Exception as exc:
             return jsonify({'success': False, 'error': f'Invalid media input: {exc}'}), 400
@@ -142,9 +149,10 @@ def create_app(model_dir: Path = None) -> Flask:
         if not suspect_b64 or not reference_b64:
             return jsonify({'success': False, 'error': 'Fields "suspect_base64" and "reference_base64" are required.'}), 400
         try:
-            suspect_raw = decode_base64_image(suspect_b64)
-            reference_raw = decode_base64_image(reference_b64)
-            data = compare_visual_images(suspect_raw, reference_raw, label=label)
+            forensics = _get_image_forensics()
+            suspect_raw = forensics.decode_base64_image(suspect_b64)
+            reference_raw = forensics.decode_base64_image(reference_b64)
+            data = forensics.compare_visual_images(suspect_raw, reference_raw, label=label)
             return jsonify({'success': True, 'data': data})
         except Exception as exc:
             return jsonify({'success': False, 'error': f'Invalid visual comparison input: {exc}'}), 400

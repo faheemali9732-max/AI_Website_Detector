@@ -3,6 +3,8 @@ import re
 from urllib.parse import urlparse
 import tldextract
 
+_TLD_EXTRACTOR = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=False)
+
 SUSPICIOUS_TLDS = {'tk', 'ml', 'ga', 'cf', 'gq', 'xyz', 'top', 'club', 'work', 'click', 'loan', 'zip', 'cfd', 'sbs'}
 SENSITIVE_WORDS = ('login', 'signin', 'verify', 'secure', 'account', 'update', 'bank', 'wallet', 'password', 'confirm', 'claim', 'prize', 'otp', 'ebay', 'paypal', 'easypaisa', 'jazzcash')
 SHORTENERS = {'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'rb.gy', 'cutt.ly'}
@@ -47,7 +49,7 @@ def extract_url_features(raw_url: str) -> dict:
     parsed = urlparse(url)
     host = (parsed.hostname or '').lower()
     path = parsed.path or ''
-    ext = tldextract.extract(url)
+    ext = _TLD_EXTRACTOR(url)
     subdomains = [s for s in (ext.subdomain or '').split('.') if s]
     tld = (ext.suffix or '').split('.')[-1].lower()
     registered = f'{ext.domain}.{ext.suffix}' if ext.suffix else host
