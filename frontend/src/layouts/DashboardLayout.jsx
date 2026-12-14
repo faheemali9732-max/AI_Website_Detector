@@ -161,15 +161,27 @@ export default function DashboardLayout() {
   useEffect(() => {
     dispatch(fetchNotifications());
     const sock = connectSocket();
-    sock.on('notification:new', (notif) => {
+    const handleNewNotification = (notif) => {
       dispatch(pushNotification(notif));
       toast(notif.title, { icon: notif.severity === 'danger' ? '🚨' : '🔔' });
-    });
-    sock.on('notification:announcement', (ann) => {
+    };
+    const handleAnnouncement = (ann) => {
       toast(ann.title, { icon: '📢' });
       dispatch(fetchNotifications());
-    });
-    // Serverless notification fallback: poll silently only while Socket.IO is disconnected
+    };
+    if (sock) {
+      sock.on('notification:new', handleNewNotification);
+      sock.on('notification:announcement', handleAnnouncement);
+    }
+    const handleVisibilityRefresh = () => {
+      if (!sock?.connected && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        dispatch(fetchNotifications());
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityRefresh);
+    }
+    // Serverless notification fallback: poll silently only while Socket.IO is unavailable or disconnected
     const pollTimer = setInterval(() => {
       if (!sock?.connected && typeof document !== 'undefined' && document.visibilityState === 'visible') {
         dispatch(fetchNotifications());
@@ -177,7 +189,14 @@ export default function DashboardLayout() {
     }, 25000);
     return () => {
       clearInterval(pollTimer);
-      disconnectSocket();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityRefresh);
+      }
+      if (sock) {
+        sock.off('notification:new', handleNewNotification);
+        sock.off('notification:announcement', handleAnnouncement);
+        disconnectSocket();
+      }
     };
   }, [dispatch]);
 
@@ -406,7 +425,7 @@ export default function DashboardLayout() {
             className="px-4 py-2 text-xs font-medium bg-amber-500/15 border-b border-amber-500/30 text-amber-200 flex items-center justify-between gap-2"
           >
             <span>
-              Offline Mode: On-device QR/barcode decoding stays active; online product catalogs, GS1/FDA registries, and external URL intelligence require an internet connection.
+              Offline Mode: Local QR scanning and cached views stay responsive; website, geo-location, monitoring, and external threat intelligence lookups require an internet connection.
             </span>
           </div>
         )}

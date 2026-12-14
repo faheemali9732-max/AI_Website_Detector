@@ -1,22 +1,45 @@
 import { io } from 'socket.io-client';
 
-const isProdBuild = Boolean(import.meta.env?.PROD);
 const defaultHost = typeof window !== 'undefined' && window.location?.hostname ? window.location.hostname : 'localhost';
 const defaultProto = typeof window !== 'undefined' && window.location?.protocol === 'https:' ? 'https:' : 'http:';
-const SOCKET_URL =
-  import.meta.env.VITE_SOCKET_URL ||
-  (isProdBuild ? undefined : `${defaultProto}//${defaultHost}:5000`);
 let socket = null;
 
-export function connectSocket() {
-  if (socket?.connected) return socket;
+/**
+ * Determine whether real-time Socket.IO transport is configured for this runtime.
+ * Serverless static/function deployments without a dedicated socket server disable
+ * `/socket.io/` polling cleanly and rely on API notification polling instead.
+ */
+export function isSocketSupported(env = import.meta.env) {
+  if (env?.VITE_SOCKET_URL) return true;
+  if (env?.VITE_ENABLE_SOCKETIO === 'true') return true;
+  if (!env?.PROD) return true;
+  return false;
+}
+
+export function resolveSocketUrl(env = import.meta.env) {
+  if (env?.VITE_SOCKET_URL) return env.VITE_SOCKET_URL;
+  if (!env?.PROD) return `${defaultProto}//${defaultHost}:5000`;
+  return undefined;
+}
+
+export function connectSocket(env = import.meta.env) {
+  if (!isSocketSupported(env)) {
+    return null;
+  }
+  if (socket) {
+    if (!socket.connected && !socket.active) {
+      socket.connect();
+    }
+    return socket;
+  }
+  const targetUrl = resolveSocketUrl(env);
   const opts = {
     withCredentials: true,
     reconnection: true,
     reconnectionAttempts: 5,
     reconnectionDelay: 2000,
   };
-  socket = SOCKET_URL ? io(SOCKET_URL, opts) : io(opts);
+  socket = targetUrl ? io(targetUrl, opts) : io(opts);
   return socket;
 }
 

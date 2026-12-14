@@ -485,6 +485,7 @@ async function chatWithAssistant(req, res, next) {
       { message: message || 'Analyze attached evidence', scanId, language, attachmentSummary },
       req.user._id
     );
+    await cleanupUploadedFiles(files);
     return sendSuccess(res, { message: 'Assistant response generated.', data: { ...result, attachmentSummary } });
   } catch (err) {
     return next(err);

@@ -172,7 +172,7 @@ async function verifyRegistrationOtp(req, res, next) {
     await UserSettings.findOneAndUpdate(
       { userId: user._id },
       { $setOnInsert: { userId: user._id } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
 
     await Notification.create({
@@ -494,7 +494,7 @@ async function resetPassword(req, res, next) {
         expiresAt: { $gt: new Date() },
       },
       { $set: { usedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!resetRecord) {

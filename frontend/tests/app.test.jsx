@@ -124,4 +124,21 @@ describe('AI Website Detector Frontend Suite', () => {
       setSessionHint(false);
     }
   });
+
+  it('skips serverless /socket.io/ polling in production when VITE_SOCKET_URL is unset and deduplicates notifications', async () => {
+    const { isSocketSupported, connectSocket, disconnectSocket } = await import('../src/services/socketClient');
+    const { pushNotification } = await import('../src/redux/slices/notificationSlice');
+
+    expect(isSocketSupported({ PROD: true })).toBe(false);
+    expect(connectSocket({ PROD: true })).toBeNull();
+    expect(isSocketSupported({ PROD: true, VITE_SOCKET_URL: 'https://socket.example.com' })).toBe(true);
+    expect(isSocketSupported({ PROD: false })).toBe(true);
+    disconnectSocket();
+
+    const item = { _id: 'notif-1', title: 'Alert', message: 'Test', isRead: false };
+    store.dispatch(pushNotification(item));
+    const countAfterFirst = store.getState().notifications.unreadCount;
+    store.dispatch(pushNotification(item));
+    expect(store.getState().notifications.unreadCount).toBe(countAfterFirst);
+  });
 });

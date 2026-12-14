@@ -309,6 +309,7 @@ async function universalScan(req, res, next) {
       },
     });
 
+    await cleanupUploadedFiles(files);
     return sendSuccess(res, {
       message: 'Universal AI scan completed.',
       data: { scan, result, detectedType: type, detectionConfidence: detection.confidence },
@@ -431,6 +432,7 @@ function createEvidenceCapableHandler(scanType, analyzerFn, extractTarget) {
         durationMs: Date.now() - start,
         report,
       });
+      await cleanupUploadedFiles(files);
       return sendSuccess(res, { message: `${scanType} analysis completed.`, data: { scan, result } });
     } catch (err) {
       return next(err);
@@ -669,6 +671,7 @@ async function scanVisualClone(req, res, next) {
       report,
     });
 
+    await cleanupUploadedFiles(files);
     return sendSuccess(res, {
       message: 'Website visual clone similarity analysis completed.',
       data: { scan, result },
@@ -704,6 +707,7 @@ async function scanQr(req, res, next) {
       durationMs: Date.now() - start,
       report,
     });
+    await cleanupUploadedFiles(files);
     return sendSuccess(res, { message: 'QR security scan completed.', data: { scan, result } });
   } catch (err) {
     return next(err);
@@ -725,6 +729,7 @@ async function scanFile(req, res, next) {
       durationMs: Date.now() - start,
       report,
     });
+    await cleanupUploadedFile(req.file?.path);
     return sendSuccess(res, { message: 'File security scan completed.', data: { scan, result } });
   } catch (err) {
     return next(err);
@@ -746,6 +751,7 @@ async function scanDocument(req, res, next) {
       durationMs: Date.now() - start,
       report,
     });
+    await cleanupUploadedFiles(files);
     return sendSuccess(res, { message: 'Document analysis completed.', data: { scan, result } });
   } catch (err) {
     return next(err);

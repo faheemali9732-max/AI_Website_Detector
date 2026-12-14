@@ -1,14 +1,20 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
 
-export const fetchNotifications = createAsyncThunk('notifications/fetch', async (_, { rejectWithValue }) => {
-  try {
-    const res = await apiClient.get('/notifications');
-    return res.data.data;
-  } catch (err) {
-    return rejectWithValue(extractErrorMessage(err, 'Failed to fetch notifications'));
+export const fetchNotifications = createAsyncThunk(
+  'notifications/fetch',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await apiClient.get('/notifications');
+      return res.data.data;
+    } catch (err) {
+      return rejectWithValue(extractErrorMessage(err, 'Failed to fetch notifications'));
+    }
+  },
+  {
+    condition: (_, { getState }) => !getState()?.notifications?.loading,
   }
-});
+);
 
 export const markAllRead = createAsyncThunk('notifications/markAllRead', async () => {
   await apiClient.patch('/notifications/read-all');
@@ -24,7 +30,12 @@ const notificationSlice = createSlice({
   },
   reducers: {
     pushNotification(state, action) {
-      state.items.unshift(action.payload);
+      const incoming = action.payload;
+      if (!incoming) return;
+      if (incoming._id && state.items.some((item) => item._id === incoming._id)) {
+        return;
+      }
+      state.items.unshift(incoming);
       state.unreadCount += 1;
     },
     markOneReadLocal(state, action) {
