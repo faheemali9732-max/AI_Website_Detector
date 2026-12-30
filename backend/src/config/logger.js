@@ -42,5 +42,5 @@ const logger = pino({
   transport: buildDevTransport(),
 });
 
+Object.defineProperty(logger, 'buildDevTransport', { value: buildDevTransport, enumerable: false });
 module.exports = logger;
-module.exports.buildDevTransport = buildDevTransport;

@@ -466,6 +466,18 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     const serverlessHandler = require('../api/index.js');
     expect(typeof serverlessHandler).toBe('function');
 
+    // CJS/ESM interop resolver supports bare function, .default wrapper, .createApp named, and nested .default.default
+    const { resolveExport } = require('../src/utils/cjsInterop');
+    const createAppMod = require('../src/app');
+    expect(typeof createAppMod).toBe('function');
+    expect(typeof createAppMod.default).toBe('function');
+    expect(typeof createAppMod.createApp).toBe('function');
+    const sampleFn = () => 'ok';
+    expect(resolveExport(sampleFn, 'createApp')).toBe(sampleFn);
+    expect(resolveExport({ default: sampleFn }, 'createApp')).toBe(sampleFn);
+    expect(resolveExport({ createApp: sampleFn }, 'createApp')).toBe(sampleFn);
+    expect(resolveExport({ default: { default: sampleFn } }, 'createApp')).toBe(sampleFn);
+
     // Vercel serverless logger must never load pino-pretty worker transport even if NODE_ENV !== 'production'
     const loggerMod = require('../src/config/logger');
     const config = require('../src/config/env');

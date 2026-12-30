@@ -1,8 +1,9 @@
-const express = require('express');
-const authRoutes = require('./authRoutes');
-const scanRoutes = require('./scanRoutes');
-const platformRoutes = require('./platformRoutes');
-const adminRoutes = require('./adminRoutes');
+const { resolveExport } = require('../utils/cjsInterop');
+const express = resolveExport(require('express'));
+const authRoutes = resolveExport(require('./authRoutes'));
+const scanRoutes = resolveExport(require('./scanRoutes'));
+const platformRoutes = resolveExport(require('./platformRoutes'));
+const adminRoutes = resolveExport(require('./adminRoutes'));
 const scanController = require('../controllers/scanController');
 const platformController = require('../controllers/platformController');
 const { requireAuth } = require('../middleware/authMiddleware');
