@@ -1,16 +1,16 @@
-const dns = require('dns').promises;
-const tls = require('tls');
-const { assertSafeExternalUrl, safeFetchUrl } = require('../security/ssrfGuard');
-const {
+import { promises as dns } from 'dns';
+import tls from 'tls';
+import { assertSafeExternalUrl, safeFetchUrl } from '../security/ssrfGuard.js';
+import {
   checkGoogleSafeBrowsing,
   checkVirusTotalUrl,
   checkUrlhaus,
   checkAbuseIpDb,
   fetchRdapDomain,
-} = require('../providers/threatIntelProviders');
-const { callAiEngine } = require('./aiEngineClient');
-const { buildExplainableReport } = require('./riskScoringService');
-const { inspectWebsiteProfile, buildWebsiteAssessmentSummary } = require('./websiteTechnologyService');
+} from '../providers/threatIntelProviders.js';
+import { callAiEngine } from './aiEngineClient.js';
+import { buildExplainableReport } from './riskScoringService.js';
+import { inspectWebsiteProfile, buildWebsiteAssessmentSummary } from './websiteTechnologyService.js';
 
 const PROTECTED_BRANDS = [
   { name: 'PayPal', domain: 'paypal.com' },
@@ -906,7 +906,7 @@ async function analyzeWebsite(rawUrl, userId = null, options = {}) {
   return report;
 }
 
-module.exports = {
+export {
   analyzeWebsite,
   detectBrandImpersonation,
   inspectSslCertificate,

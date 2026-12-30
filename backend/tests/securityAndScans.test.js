@@ -1,9 +1,13 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
-const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createApp } = require('../src/app');
-const { User, UserSettings } = require('../src/models');
+import request from 'supertest';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
+import { vi } from 'vitest';
+import mmsPkg from 'mongodb-memory-server';
+import { createApp } from '../src/app.js';
+import { User, UserSettings } from '../src/models/index.js';
+
+const { MongoMemoryServer } = mmsPkg;
 
 let mongod;
 let app;
@@ -188,26 +192,24 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
       process.env.GOOGLE_SAFE_BROWSING_KEY = 'gsb_alias_test_key';
       process.env.URLHAUS_AUTH_KEY = 'urlhaus_alias_test_key';
 
-      const dotenv = require('dotenv');
       const origCfg = dotenv.config;
       dotenv.config = () => ({ parsed: {} });
-      const envPath = require.resolve('../src/config/env');
-      delete require.cache[envPath];
+      vi.resetModules();
       try {
-        const cfg = require('../src/config/env');
+        const cfg = (await import('../src/config/env.js')).default;
         expect(cfg.mongoUri).toBe('mongodb://alias-db.local:27017/awd');
         expect(cfg.aiServiceUrl).toBe('https://alias-engine.example.com');
         expect(cfg.providers.googleSafeBrowsingApiKey).toBe('gsb_alias_test_key');
         expect(cfg.providers.urlhausApiKey).toBe('urlhaus_alias_test_key');
 
         // Render Blueprint fromService hostport (no scheme) resolves cleanly
-        delete require.cache[envPath];
+        vi.resetModules();
         process.env.AI_SERVICE_URL = 'ai-website-detector-engine:10000';
-        const renderCfg = require('../src/config/env');
+        const renderCfg = (await import('../src/config/env.js')).default;
         expect(renderCfg.aiServiceUrl).toBe('http://ai-website-detector-engine:10000');
       } finally {
         dotenv.config = origCfg;
-        delete require.cache[envPath];
+        vi.resetModules();
       }
     } finally {
       Object.entries(prev).forEach(([k, v]) => {

@@ -1,5 +1,5 @@
-const crypto = require('crypto');
-const logger = require('../config/logger');
+import crypto from 'crypto';
+import logger from '../config/logger.js';
 
 function requestTracker(req, res, next) {
   const requestId = req.headers['x-request-id'] || crypto.randomUUID();
@@ -24,4 +24,4 @@ function requestTracker(req, res, next) {
   next();
 }
 
-module.exports = { requestTracker };
+export { requestTracker };

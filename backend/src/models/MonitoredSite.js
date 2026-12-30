@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const monitoringHistoryEntrySchema = new mongoose.Schema(
   {
@@ -38,4 +38,4 @@ const monitoredSiteSchema = new mongoose.Schema(
 
 monitoredSiteSchema.index({ userId: 1, domain: 1 }, { unique: true });
 
-module.exports = mongoose.model('MonitoredSite', monitoredSiteSchema);
+export default mongoose.model('MonitoredSite', monitoredSiteSchema);

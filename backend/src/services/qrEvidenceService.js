@@ -1,8 +1,8 @@
-const { Scan, ScamReport } = require('../models');
-const { analyzeLink } = require('./linkScannerService');
-const { buildExplainableReport } = require('./riskScoringService');
-const { AUTHORITATIVE_BRAND_DOMAINS } = require('./brandRegistryService');
-const { parseGs1Payload, formatGs1Date } = require('./gs1ParserService');
+import { Scan, ScamReport } from '../models/index.js';
+import { analyzeLink } from './linkScannerService.js';
+import { buildExplainableReport } from './riskScoringService.js';
+import { AUTHORITATIVE_BRAND_DOMAINS } from './brandRegistryService.js';
+import { parseGs1Payload, formatGs1Date } from './gs1ParserService.js';
 
 function parseGs1Date(raw) {
   return formatGs1Date(raw);
@@ -260,7 +260,7 @@ async function analyzeQrEvidence({ decodedPayload, claimedBrand = '', claimedPro
   });
 }
 
-module.exports = {
+export {
   AUTHORITATIVE_BRAND_DOMAINS,
   extractProductIdentifiersFromQr,
   classifyQrContent,

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const linkAnalysisSchema = new mongoose.Schema(
   {
@@ -16,4 +16,4 @@ const linkAnalysisSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('LinkAnalysis', linkAnalysisSchema);
+export default mongoose.model('LinkAnalysis', linkAnalysisSchema);

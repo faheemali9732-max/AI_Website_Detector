@@ -1,7 +1,7 @@
-const express = require('express');
-const platformController = require('../controllers/platformController');
-const { requireAuth } = require('../middleware/authMiddleware');
-const { createUploadMiddleware } = require('../middleware/uploadMiddleware');
+import express from 'express';
+import * as platformController from '../controllers/platformController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+import { createUploadMiddleware } from '../middleware/uploadMiddleware.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -54,4 +54,4 @@ router.get('/threat-intel', platformController.getThreatIntelFeed);
 router.post('/assistant/chat', optionalAssistantUpload, platformController.chatWithAssistant);
 router.post('/feedback', platformController.submitFeedback);
 
-module.exports = { router };
+export { router };

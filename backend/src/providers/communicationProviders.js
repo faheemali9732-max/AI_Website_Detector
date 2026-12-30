@@ -1,9 +1,9 @@
-const axios = require('axios');
-const nodemailer = require('nodemailer');
-const config = require('../config/env');
-const logger = require('../config/logger');
-const { executeProviderRequest, unavailableProvider } = require('./baseProvider');
-const { sha1Upper } = require('../security/cryptoUtils');
+import axios from 'axios';
+import nodemailer from 'nodemailer';
+import config from '../config/env.js';
+import logger from '../config/logger.js';
+import { executeProviderRequest, unavailableProvider } from './baseProvider.js';
+import { sha1Upper } from '../security/cryptoUtils.js';
 
 function isResendConfigured() {
   return Boolean(config.email?.resendApiKey);
@@ -301,7 +301,7 @@ function hashPasswordForKAnonymity(rawPassword) {
   return { prefix: digest.slice(0, 5), suffix: digest.slice(5) };
 }
 
-module.exports = {
+export {
   isEmailConfigured,
   isResendConfigured,
   isBrevoConfigured,

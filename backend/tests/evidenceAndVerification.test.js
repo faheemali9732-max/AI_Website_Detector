@@ -1,11 +1,21 @@
-const fs = require('fs');
-const path = require('path');
-const request = require('supertest');
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
-const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createApp } = require('../src/app');
-const { User, UserSettings, ScamReport } = require('../src/models');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import axios from 'axios';
+import mmsPkg from 'mongodb-memory-server';
+import { createApp } from '../src/app.js';
+import config from '../src/config/env.js';
+import { extractProductIdentifiersFromQr, classifyQrContent } from '../src/services/qrEvidenceService.js';
+import { sanitizeUntrustedText } from '../src/services/aiEnrichmentService.js';
+import { callGeminiGenerate } from '../src/providers/commerceAndAiProviders.js';
+import { parseGs1Payload } from '../src/services/gs1ParserService.js';
+import { User, UserSettings, ScamReport } from '../src/models/index.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const { MongoMemoryServer } = mmsPkg;
 
 const QUARANTINE_DIR = path.resolve(__dirname, '../uploads/quarantine');
 const ONE_PX_PNG = Buffer.from(
@@ -265,9 +275,6 @@ describe('Evidence-Based Scanners, QR Intelligence & Security Tests', () => {
   });
 
   it('extracts GS1 Digital Link QR dates, Wi-Fi QR classification, and prompt-injection sanitization', async () => {
-    const { extractProductIdentifiersFromQr, classifyQrContent } = require('../src/services/qrEvidenceService');
-    const { sanitizeUntrustedText } = require('../src/services/aiEnrichmentService');
-
     const ids = extractProductIdentifiersFromQr('https://example.com/01/3017620422003/21/S99/10/LOT4/11/250115/17/270115');
     expect(ids.manufacturingDate).toBe('2025-01-15');
     expect(ids.expiryDate).toBe('2027-01-15');
@@ -279,9 +286,6 @@ describe('Evidence-Based Scanners, QR Intelligence & Security Tests', () => {
   });
 
   it('retries Gemini 503 with bounded backoff across fallback models and reports deterministic fallback honestly when unavailable', async () => {
-    const axios = require('axios');
-    const config = require('../src/config/env');
-    const { callGeminiGenerate } = require('../src/providers/commerceAndAiProviders');
     const prevKey = config.providers.geminiApiKey;
     const prevIsTest = config.isTest;
     const prevModel = process.env.GEMINI_MODEL;
@@ -343,7 +347,6 @@ describe('Evidence-Based Scanners, QR Intelligence & Security Tests', () => {
   });
 
   it('confirms all 8 removed endpoints and admin catalog endpoints return 404 while preserving GS1 shared parser', async () => {
-    const { parseGs1Payload } = require('../src/services/gs1ParserService');
     const parsed = parseGs1Payload('\u001d01080026600231311727093010892200XV');
     expect(parsed.isGs1).toBe(true);
     expect(parsed.gtin).toBe('08002660023131');

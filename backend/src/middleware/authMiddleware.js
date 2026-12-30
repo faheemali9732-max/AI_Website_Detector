@@ -1,7 +1,7 @@
-const jwt = require('jsonwebtoken');
-const config = require('../config/env');
-const { User, Session } = require('../models');
-const AppError = require('../utils/AppError');
+import jwt from 'jsonwebtoken';
+import config from '../config/env.js';
+import { User, Session } from '../models/index.js';
+import AppError from '../utils/AppError.js';
 
 function extractAccessToken(req) {
   if (req.cookies?.awd_access) {
@@ -98,7 +98,7 @@ function requireRole(...allowedRoles) {
   };
 }
 
-module.exports = {
+export {
   extractAccessToken,
   requireAuth,
   optionalAuth,

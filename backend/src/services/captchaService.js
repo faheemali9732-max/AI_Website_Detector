@@ -1,7 +1,7 @@
-const crypto = require('crypto');
-const { CaptchaChallenge } = require('../models');
-const { sha256 } = require('../security/cryptoUtils');
-const AppError = require('../utils/AppError');
+import crypto from 'crypto';
+import { CaptchaChallenge } from '../models/index.js';
+import { sha256 } from '../security/cryptoUtils.js';
+import AppError from '../utils/AppError.js';
 
 const CAPTCHA_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
 
@@ -110,7 +110,7 @@ async function verifyAndConsumeCaptcha(challengeId, answer) {
   return true;
 }
 
-module.exports = {
+export {
   createCaptchaChallenge,
   verifyAndConsumeCaptcha,
 };

@@ -1,14 +1,14 @@
-const express = require('express');
-const { router: authRoutes } = require('./authRoutes');
-const { router: scanRoutes } = require('./scanRoutes');
-const { router: platformRoutes } = require('./platformRoutes');
-const { router: adminRoutes } = require('./adminRoutes');
-const scanController = require('../controllers/scanController');
-const platformController = require('../controllers/platformController');
-const { requireAuth } = require('../middleware/authMiddleware');
-const { getDatabaseStatus } = require('../config/db');
-const { getAiEngineHealth } = require('../services/aiEngineClient');
-const { sendSuccess, sendError } = require('../utils/apiResponse');
+import express from 'express';
+import { router as authRoutes } from './authRoutes.js';
+import { router as scanRoutes } from './scanRoutes.js';
+import { router as platformRoutes } from './platformRoutes.js';
+import { router as adminRoutes } from './adminRoutes.js';
+import * as scanController from '../controllers/scanController.js';
+import * as platformController from '../controllers/platformController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+import { getDatabaseStatus } from '../config/db.js';
+import { getAiEngineHealth } from '../services/aiEngineClient.js';
+import { sendSuccess, sendError } from '../utils/apiResponse.js';
 
 const router = express.Router();
 
@@ -50,4 +50,4 @@ router.get('/reports', requireAuth, scanController.getScanHistory);
 router.get('/reports/:id/export', requireAuth, scanController.exportReport);
 router.use('/', platformRoutes);
 
-module.exports = { apiV1Routes: router };
+export { router as apiV1Routes };

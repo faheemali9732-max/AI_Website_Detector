@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const otpVerificationSchema = new mongoose.Schema(
   {
@@ -24,4 +24,4 @@ const otpVerificationSchema = new mongoose.Schema(
 otpVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 otpVerificationSchema.index({ identifier: 1, purpose: 1, createdAt: -1 });
 
-module.exports = mongoose.model('OTPVerification', otpVerificationSchema);
+export default mongoose.model('OTPVerification', otpVerificationSchema);

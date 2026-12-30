@@ -1,6 +1,7 @@
-const crypto = require('crypto');
-const config = require('../config/env');
-const logger = require('../config/logger');
+import crypto from 'crypto';
+import { createRequire } from 'module';
+import config from '../config/env.js';
+import logger from '../config/logger.js';
 
 const inProcessJobs = new Map();
 let bullQueue = null;
@@ -12,6 +13,7 @@ function initJobQueue() {
     return { mode: queueMode };
   }
   try {
+    const require = createRequire(import.meta.url);
     const { Queue } = require('bullmq');
     const IORedis = require('ioredis');
     const connection = new IORedis(config.redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
@@ -79,7 +81,7 @@ function getQueueStats() {
   };
 }
 
-module.exports = {
+export {
   initJobQueue,
   createJobRecord,
   updateJobStatus,

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const scamReportSchema = new mongoose.Schema(
   {
@@ -30,4 +30,4 @@ const scamReportSchema = new mongoose.Schema(
 
 scamReportSchema.index({ normalizedTarget: 1, category: 1 });
 
-module.exports = mongoose.model('ScamReport', scamReportSchema);
+export default mongoose.model('ScamReport', scamReportSchema);

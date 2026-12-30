@@ -1,5 +1,5 @@
-const rateLimit = require('express-rate-limit');
-const config = require('../config/env');
+import rateLimit from 'express-rate-limit';
+import config from '../config/env.js';
 
 function createLimiter({ windowMs, max, code, message }) {
   return rateLimit({
@@ -45,7 +45,7 @@ const scanLimiter = createLimiter({
   message: 'Scan rate limit reached. Please wait a moment before submitting more scans.',
 });
 
-module.exports = {
+export {
   globalLimiter,
   authLimiter,
   otpLimiter,

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const phoneReportSchema = new mongoose.Schema(
   {
@@ -18,4 +18,4 @@ const phoneReportSchema = new mongoose.Schema(
 
 phoneReportSchema.index({ normalizedPhone: 1, reportedBy: 1 }, { unique: true });
 
-module.exports = mongoose.model('PhoneReport', phoneReportSchema);
+export default mongoose.model('PhoneReport', phoneReportSchema);

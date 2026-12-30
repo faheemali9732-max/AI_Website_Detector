@@ -1,7 +1,7 @@
-const { PhoneReport } = require('../models');
-const { normalizePhone } = require('../security/cryptoUtils');
-const { callAiEngine } = require('./aiEngineClient');
-const { buildExplainableReport } = require('./riskScoringService');
+import { PhoneReport } from '../models/index.js';
+import { normalizePhone } from '../security/cryptoUtils.js';
+import { callAiEngine } from './aiEngineClient.js';
+import { buildExplainableReport } from './riskScoringService.js';
 
 const COUNTRY_PREFIXES = [
   { code: '+92', country: 'Pakistan', minDigits: 10, maxDigits: 10 },
@@ -427,7 +427,7 @@ async function analyzeConversation({ conversationText }) {
   });
 }
 
-module.exports = {
+export {
   detectPhoneMetadata,
   analyzePhoneNumber,
   analyzeEmailSecurity,

@@ -1,6 +1,6 @@
-const config = require('../config/env');
-const { generateSecureToken, hmacSign, timingSafeEqualStr } = require('./cryptoUtils');
-const AppError = require('../utils/AppError');
+import config from '../config/env.js';
+import { generateSecureToken, hmacSign, timingSafeEqualStr } from './cryptoUtils.js';
+import AppError from '../utils/AppError.js';
 
 const CSRF_COOKIE_NAME = 'awd_csrf';
 
@@ -57,7 +57,7 @@ function csrfProtection(req, _res, next) {
   return next();
 }
 
-module.exports = {
+export {
   CSRF_COOKIE_NAME,
   issueCsrfToken,
   verifyCsrfToken,

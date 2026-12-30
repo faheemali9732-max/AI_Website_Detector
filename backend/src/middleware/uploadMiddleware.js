@@ -1,9 +1,12 @@
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const crypto = require('crypto');
-const multer = require('multer');
-const AppError = require('../utils/AppError');
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import crypto from 'crypto';
+import multer from 'multer';
+import AppError from '../utils/AppError.js';
 
 const QUARANTINE_DIR = process.env.VERCEL
   ? path.join(os.tmpdir(), 'ai-website-detector-quarantine')
@@ -112,7 +115,7 @@ async function cleanupUploadedFiles(files = []) {
   }
 }
 
-module.exports = {
+export {
   QUARANTINE_DIR,
   DANGEROUS_EXTENSIONS,
   createUploadMiddleware,

@@ -1,10 +1,10 @@
-const { MonitoredSite, Notification, User } = require('../models');
-const { assertSafeExternalUrl } = require('../security/ssrfGuard');
-const { analyzeWebsite } = require('./websiteIntelService');
-const { sendEmail } = require('../providers/communicationProviders');
-const { emitToUser } = require('../sockets/socketManager');
-const logger = require('../config/logger');
-const AppError = require('../utils/AppError');
+import { MonitoredSite, Notification, User } from '../models/index.js';
+import { assertSafeExternalUrl } from '../security/ssrfGuard.js';
+import { analyzeWebsite } from './websiteIntelService.js';
+import { sendEmail } from '../providers/communicationProviders.js';
+import { emitToUser } from '../sockets/socketManager.js';
+import logger from '../config/logger.js';
+import AppError from '../utils/AppError.js';
 
 let monitorTimer = null;
 const activeChecks = new Set();
@@ -207,7 +207,7 @@ function initWebsiteMonitorScheduler() {
   if (monitorTimer.unref) monitorTimer.unref();
 }
 
-module.exports = {
+export {
   createOrUpdateMonitoredSite,
   listMonitoredSites,
   toggleOrDeleteMonitoredSite,

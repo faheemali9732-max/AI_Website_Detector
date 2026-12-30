@@ -1,14 +1,28 @@
-const fs = require('fs');
-const path = require('path');
-const request = require('supertest');
-const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
-const axios = require('axios');
-const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createApp } = require('../src/app');
-const { User, UserSettings } = require('../src/models');
-const { inspectHtmlPassive } = require('../src/services/websiteIntelService');
-const { lookupWebsiteGeoLocation, detectCdnOrProxy, clearGeoCache } = require('../src/services/geoLocationService');
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+import axios from 'axios';
+import mmsPkg from 'mongodb-memory-server';
+import { createApp, configureApp } from '../src/app.js';
+import serverlessApp from '../api/index.js';
+import { apiV1Routes } from '../src/routes/index.js';
+import { requestTracker } from '../src/middleware/requestId.js';
+import { validate } from '../src/middleware/validate.js';
+import loggerMod from '../src/config/logger.js';
+import config from '../src/config/env.js';
+import { checkVirusTotalUrl } from '../src/providers/threatIntelProviders.js';
+import { getAiEngineHealth } from '../src/services/aiEngineClient.js';
+import { User, UserSettings } from '../src/models/index.js';
+import { inspectHtmlPassive } from '../src/services/websiteIntelService.js';
+import { lookupWebsiteGeoLocation, detectCdnOrProxy, clearGeoCache } from '../src/services/geoLocationService.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const { MongoMemoryServer } = mmsPkg;
 
 let mongod;
 let app;
@@ -280,13 +294,10 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     }
 
     // VirusTotal HTTP 404 must resolve as knownRecord: false (not_found), never as an error
-    const { checkVirusTotalUrl } = require('../src/providers/threatIntelProviders');
-    const config = require('../src/config/env');
-    const vtAxios = require('axios');
-    const origVtAdapter = vtAxios.defaults.adapter;
+    const origVtAdapter = axios.defaults.adapter;
     const prevVtKey = config.providers.virusTotalApiKey;
     config.providers.virusTotalApiKey = 'test-vt-key';
-    vtAxios.defaults.adapter = async (cfg) => ({
+    axios.defaults.adapter = async (cfg) => ({
       status: 404,
       statusText: 'Not Found',
       headers: { 'content-type': 'application/json' },
@@ -298,7 +309,7 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
       expect(vtRes.status).toBe('not_found');
       expect(vtRes.data.knownRecord).toBe(false);
     } finally {
-      vtAxios.defaults.adapter = origVtAdapter;
+      axios.defaults.adapter = origVtAdapter;
       config.providers.virusTotalApiKey = prevVtKey;
     }
   });
@@ -433,8 +444,6 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     expect(aiClientSrc).toContain('timeout: 7500');
     expect(aiClientSrc).toContain('timeoutMs = 9500');
 
-    const axios = require('axios');
-    const { getAiEngineHealth } = require('../src/services/aiEngineClient');
     const origGet = axios.get;
     try {
       let attempts = 0;
@@ -463,21 +472,17 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     }
 
     // Serverless entrypoint directly exports a configured Express application without calling app.listen()
-    const serverlessApp = require('../api/index.js');
     expect(typeof serverlessApp).toBe('function');
     expect(typeof serverlessApp.handle).toBe('function');
 
-    // Backend bootstrap modules expose explicit named exports rather than fragile bare-function defaults
-    const appExports = require('../src/app');
-    expect(typeof appExports.createApp).toBe('function');
-    expect(typeof appExports.configureApp).toBe('function');
-    expect(typeof require('../src/routes').apiV1Routes).toBe('function');
-    expect(typeof require('../src/middleware/requestId').requestTracker).toBe('function');
-    expect(typeof require('../src/middleware/validate').validate).toBe('function');
+    // Backend bootstrap modules expose explicit native ES module named exports
+    expect(typeof createApp).toBe('function');
+    expect(typeof configureApp).toBe('function');
+    expect(typeof apiV1Routes).toBe('function');
+    expect(typeof requestTracker).toBe('function');
+    expect(typeof validate).toBe('function');
 
     // Vercel serverless logger must never load pino-pretty worker transport even if NODE_ENV !== 'production'
-    const loggerMod = require('../src/config/logger');
-    const config = require('../src/config/env');
     const prevIsVercel = config.isVercel;
     const prevIsProd = config.isProd;
     const prevIsTest = config.isTest;

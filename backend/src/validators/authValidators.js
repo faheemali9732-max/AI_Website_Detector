@@ -1,5 +1,5 @@
-const { z } = require('zod');
-const { evaluatePasswordStrength } = require('../security/cryptoUtils');
+import { z } from 'zod';
+import { evaluatePasswordStrength } from '../security/cryptoUtils.js';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -80,7 +80,7 @@ const resetPasswordSchema = z
     }
   });
 
-module.exports = {
+export {
   registerSchema,
   verifyOtpSchema,
   resendOtpSchema,

@@ -1,7 +1,7 @@
-const bcrypt = require('bcryptjs');
-const { connectDatabase, disconnectDatabase } = require('../config/db');
-const { User, UserSettings, ModelVersion, PriceHistory, ScamReport } = require('../models');
-const logger = require('../config/logger');
+import bcrypt from 'bcryptjs';
+import { connectDatabase, disconnectDatabase } from '../config/db.js';
+import { User, UserSettings, ModelVersion, PriceHistory, ScamReport } from '../models/index.js';
+import logger from '../config/logger.js';
 
 async function seedDatabase() {
   await connectDatabase();

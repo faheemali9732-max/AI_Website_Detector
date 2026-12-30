@@ -64,7 +64,7 @@ function buildExplainableReport({
   };
 }
 
-module.exports = {
+export {
   categorizeRiskScore,
   buildExplainableReport,
 };

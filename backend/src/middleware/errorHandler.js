@@ -1,8 +1,8 @@
-const { ZodError } = require('zod');
-const multer = require('multer');
-const config = require('../config/env');
-const logger = require('../config/logger');
-const { sendError } = require('../utils/apiResponse');
+import { ZodError } from 'zod';
+import multer from 'multer';
+import config from '../config/env.js';
+import logger from '../config/logger.js';
+import { sendError } from '../utils/apiResponse.js';
 
 function notFoundHandler(req, res) {
   return sendError(res, {
@@ -70,7 +70,7 @@ function errorHandler(err, req, res, _next) {
   return sendError(res, { statusCode, code, message, details });
 }
 
-module.exports = {
+export {
   notFoundHandler,
   errorHandler,
 };

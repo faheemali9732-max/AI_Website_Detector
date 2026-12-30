@@ -1,5 +1,8 @@
-const path = require('path');
-const dotenv = require('dotenv');
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import dotenv from 'dotenv';
 
 // Load backend/.env first, then fallback to root .env
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -97,4 +100,4 @@ const config = {
   },
 };
 
-module.exports = config;
+export default config;

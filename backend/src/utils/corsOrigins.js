@@ -1,5 +1,5 @@
-const config = require('../config/env');
-const AppError = require('../utils/AppError');
+import config from '../config/env.js';
+import AppError from './AppError.js';
 
 const LAN_ORIGIN_PATTERN =
   /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(?::\d{1,5})?$/i;
@@ -56,7 +56,7 @@ function corsOriginCallback(origin, callback) {
   return callback(new AppError('Origin not allowed by CORS policy.', 403, 'CORS_FORBIDDEN'), false);
 }
 
-module.exports = {
+export {
   parseConfiguredOrigins,
   isOriginPermitted,
   corsOriginCallback,

@@ -1,6 +1,6 @@
-const mongoose = require('mongoose');
-const config = require('./env');
-const logger = require('./logger');
+import mongoose from 'mongoose';
+import config from './env.js';
+import logger from './logger.js';
 
 let memoryServer = null;
 let connectionPromise = null;
@@ -68,7 +68,8 @@ async function connectDatabase() {
       logger.warn(
         'Local MongoDB daemon unreachable; starting development mongodb-memory-server instance (ephemeral data).'
       );
-      const { MongoMemoryServer } = require('mongodb-memory-server');
+      const mmsMod = await import('mongodb-memory-server');
+      const MongoMemoryServer = mmsMod.MongoMemoryServer || mmsMod.default?.MongoMemoryServer;
       memoryServer = await MongoMemoryServer.create({
         instance: { dbName: 'ai_website_detector' },
       });
@@ -113,7 +114,7 @@ function getDatabaseStatus() {
   };
 }
 
-module.exports = {
+export {
   connectDatabase,
   disconnectDatabase,
   getDatabaseStatus,

@@ -30,7 +30,7 @@ function nosqlSanitize(req, _res, next) {
   next();
 }
 
-module.exports = {
+export {
   nosqlSanitize,
   sanitizeValue,
 };

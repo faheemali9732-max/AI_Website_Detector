@@ -1,6 +1,6 @@
-const express = require('express');
-const adminController = require('../controllers/adminController');
-const { requireAuth, requireRole } = require('../middleware/authMiddleware');
+import express from 'express';
+import * as adminController from '../controllers/adminController.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -20,4 +20,4 @@ router.patch('/users/:id', requireRole('admin'), adminController.updateUserStatu
 router.post('/announcements', requireRole('admin'), adminController.sendAdminAnnouncement);
 router.get('/logs', requireRole('admin'), adminController.getAuditLogs);
 
-module.exports = { router };
+export { router };

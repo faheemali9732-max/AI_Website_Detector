@@ -1,7 +1,7 @@
-const dns = require('dns').promises;
-const net = require('net');
-const axios = require('axios');
-const AppError = require('../utils/AppError');
+import { promises as dns } from 'dns';
+import net from 'net';
+import axios from 'axios';
+import AppError from '../utils/AppError.js';
 
 const BLOCKED_HOSTNAMES = new Set([
   'localhost',
@@ -197,7 +197,7 @@ async function safeFetchUrl(rawUrl, { maxRedirects = 4, timeoutMs = 6000, maxByt
   };
 }
 
-module.exports = {
+export {
   isBlockedIp,
   assertSafeExternalUrl,
   safeFetchUrl,

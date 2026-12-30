@@ -1,4 +1,4 @@
-const { parseGs1Payload } = require('./gs1ParserService');
+import { parseGs1Payload } from './gs1ParserService.js';
 
 function detectUtilityBillFromText(rawText = '') {
   const text = String(rawText || '');
@@ -355,7 +355,7 @@ function formatCategoryLabel(key) {
   return map[key] || key;
 }
 
-module.exports = {
+export {
   detectUtilityBillFromText,
   isIsbnCode,
   classifyScannedContent,

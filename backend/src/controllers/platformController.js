@@ -1,5 +1,5 @@
-const bcrypt = require('bcryptjs');
-const {
+import bcrypt from 'bcryptjs';
+import {
   User,
   Session,
   Scan,
@@ -10,23 +10,23 @@ const {
   UserSettings,
   Feedback,
   AuditLog,
-} = require('../models');
-const config = require('../config/env');
-const { normalizePhone, evaluatePasswordStrength, timingSafeEqualStr } = require('../security/cryptoUtils');
-const { cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
-const { processEvidenceFiles, parseStructuredEntitiesFromText } = require('../services/evidenceProcessingService');
-const { analyzeQrEvidence } = require('../services/qrEvidenceService');
-const { getAllProviderStatuses } = require('../providers/commerceAndAiProviders');
-const { handleAssistantChat } = require('../services/assistantService');
-const {
+} from '../models/index.js';
+import config from '../config/env.js';
+import { normalizePhone, evaluatePasswordStrength, timingSafeEqualStr } from '../security/cryptoUtils.js';
+import { cleanupUploadedFiles } from '../middleware/uploadMiddleware.js';
+import { processEvidenceFiles, parseStructuredEntitiesFromText } from '../services/evidenceProcessingService.js';
+import { analyzeQrEvidence } from '../services/qrEvidenceService.js';
+import { getAllProviderStatuses } from '../providers/commerceAndAiProviders.js';
+import { handleAssistantChat } from '../services/assistantService.js';
+import {
   createOrUpdateMonitoredSite,
   listMonitoredSites,
   toggleOrDeleteMonitoredSite,
   runMonitorCheck,
   processDueMonitors,
-} = require('../services/websiteMonitoringService');
-const { sendSuccess } = require('../utils/apiResponse');
-const AppError = require('../utils/AppError');
+} from '../services/websiteMonitoringService.js';
+import { sendSuccess } from '../utils/apiResponse.js';
+import AppError from '../utils/AppError.js';
 
 async function getDashboardStats(req, res, next) {
   try {
@@ -567,7 +567,7 @@ async function runScheduledMonitorsCron(req, res, next) {
   }
 }
 
-module.exports = {
+export {
   getDashboardStats,
   getProfile,
   updateProfile,

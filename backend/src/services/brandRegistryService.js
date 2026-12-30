@@ -184,7 +184,7 @@ function lookupManufacturerRecord(brandName = '') {
   };
 }
 
-module.exports = {
+export {
   AUTHORITATIVE_BRAND_RECORDS,
   AUTHORITATIVE_BRAND_DOMAINS,
   lookupManufacturerRecord,

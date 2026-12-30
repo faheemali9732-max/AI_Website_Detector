@@ -1,8 +1,8 @@
-const config = require('../config/env');
-const { OTPVerification } = require('../models');
-const { generateSecureOtp, sha256 } = require('../security/cryptoUtils');
-const { sendEmail, sendSms, isEmailConfigured, isTwilioConfigured } = require('../providers/communicationProviders');
-const AppError = require('../utils/AppError');
+import config from '../config/env.js';
+import { OTPVerification } from '../models/index.js';
+import { generateSecureOtp, sha256 } from '../security/cryptoUtils.js';
+import { sendEmail, sendSms, isEmailConfigured, isTwilioConfigured } from '../providers/communicationProviders.js';
+import AppError from '../utils/AppError.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
@@ -120,7 +120,7 @@ async function verifyOtpCode({ identifier, purpose, otp }) {
   return record;
 }
 
-module.exports = {
+export {
   issueOtp,
   verifyOtpCode,
 };

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const priceComparisonSchema = new mongoose.Schema(
   {
@@ -19,4 +19,4 @@ const priceComparisonSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('PriceComparison', priceComparisonSchema);
+export default mongoose.model('PriceComparison', priceComparisonSchema);

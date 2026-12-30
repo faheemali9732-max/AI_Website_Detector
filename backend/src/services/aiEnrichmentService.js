@@ -1,7 +1,7 @@
-const fs = require('fs');
-const config = require('../config/env');
-const { UserSettings } = require('../models');
-const { callGeminiGenerate } = require('../providers/commerceAndAiProviders');
+import fs from 'fs';
+import config from '../config/env.js';
+import { UserSettings } from '../models/index.js';
+import { callGeminiGenerate } from '../providers/commerceAndAiProviders.js';
 
 const MAX_INLINE_IMAGE_BYTES = 2 * 1024 * 1024;
 
@@ -287,7 +287,7 @@ async function generateGeminiScanInsight({
   };
 }
 
-module.exports = {
+export {
   sanitizeUntrustedText,
   generateGeminiProductIntelligence,
   generateGeminiScanInsight,

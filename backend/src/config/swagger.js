@@ -40,4 +40,4 @@ const swaggerSpec = {
   },
 };
 
-module.exports = swaggerSpec;
+export default swaggerSpec;

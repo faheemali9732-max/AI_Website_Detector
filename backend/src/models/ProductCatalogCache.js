@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const productCatalogCacheSchema = new mongoose.Schema(
   {
@@ -34,4 +34,4 @@ const productCatalogCacheSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('ProductCatalogCache', productCatalogCacheSchema);
+export default mongoose.model('ProductCatalogCache', productCatalogCacheSchema);

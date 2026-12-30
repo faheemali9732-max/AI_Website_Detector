@@ -1,5 +1,5 @@
-const { Scan, ScanResult } = require('../models');
-const { queryConfiguredAiAssistant } = require('../providers/commerceAndAiProviders');
+import { Scan, ScanResult } from '../models/index.js';
+import { queryConfiguredAiAssistant } from '../providers/commerceAndAiProviders.js';
 
 const PROMPT_INJECTION_REGEX = /(ignore previous instructions|disregard system|reveal.*(secret|env|key|password)|act as root|system prompt)/i;
 
@@ -122,6 +122,6 @@ async function handleAssistantChat({ message, scanId = null, attachmentSummary =
   };
 }
 
-module.exports = {
+export {
   handleAssistantChat,
 };

@@ -1,13 +1,16 @@
-const fs = require('fs');
-const path = require('path');
-const { execFile } = require('child_process');
-const axios = require('axios');
-const { callAiEngine } = require('./aiEngineClient');
-const { assertSafeExternalUrl } = require('../security/ssrfGuard');
-const { buildExplainableReport } = require('./riskScoringService');
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { execFile } from 'child_process';
+import axios from 'axios';
+import { callAiEngine } from './aiEngineClient.js';
+import { assertSafeExternalUrl } from '../security/ssrfGuard.js';
+import { buildExplainableReport } from './riskScoringService.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const FIXTURES_DIR = path.resolve(__dirname, '../fixtures/visualReferences');
-const STATIC_FIXTURES_MANIFEST = require('../fixtures/visualReferences/manifest.json');
+const STATIC_FIXTURES_MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/visualReferences/manifest.json'), 'utf8'));
 const STATIC_FIXTURE_FILES = {
   'paypal.png': path.join(__dirname, '../fixtures/visualReferences/paypal.png'),
   'google.png': path.join(__dirname, '../fixtures/visualReferences/google.png'),
@@ -114,7 +117,7 @@ async function captureIsolatedScreenshot(rawUrl, { timeoutMs = 6000 } = {}) {
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      ['-e', workerScript, targetUrl],
+      ['--input-type=commonjs', '-e', workerScript, targetUrl],
       { timeout: timeoutMs + 2500, maxBuffer: 6 * 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err || !stdout) {
@@ -378,7 +381,7 @@ async function analyzeVisualClone({
   });
 }
 
-module.exports = {
+export {
   loadBrandVisualFixtures,
   isOfficialBrandHost,
   safeFetchImageBytes,

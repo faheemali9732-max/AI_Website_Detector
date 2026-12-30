@@ -1,8 +1,8 @@
-const axios = require('axios');
-const { Scan } = require('../models');
-const { assertSafeExternalUrl } = require('../security/ssrfGuard');
-const { fetchRdapDomain } = require('../providers/threatIntelProviders');
-const AppError = require('../utils/AppError');
+import axios from 'axios';
+import { Scan } from '../models/index.js';
+import { assertSafeExternalUrl } from '../security/ssrfGuard.js';
+import { fetchRdapDomain } from '../providers/threatIntelProviders.js';
+import AppError from '../utils/AppError.js';
 
 async function fetchCrtShHistory(domain) {
   try {
@@ -133,7 +133,7 @@ async function inspectWebsiteHistory({ targetUrl, userId = null }) {
   };
 }
 
-module.exports = {
+export {
   inspectWebsiteHistory,
   fetchCrtShHistory,
   fetchWaybackArchiveSummary,

@@ -1,8 +1,8 @@
-const dns = require('dns').promises;
-const net = require('net');
-const axios = require('axios');
-const { assertSafeExternalUrl, isBlockedIp } = require('../security/ssrfGuard');
-const AppError = require('../utils/AppError');
+import { promises as dns } from 'dns';
+import net from 'net';
+import axios from 'axios';
+import { assertSafeExternalUrl, isBlockedIp } from '../security/ssrfGuard.js';
+import AppError from '../utils/AppError.js';
 
 const GEO_CACHE_TTL_MS = 15 * 60 * 1000;
 const geoCache = new Map();
@@ -235,7 +235,7 @@ function clearGeoCache() {
   geoCache.clear();
 }
 
-module.exports = {
+export {
   lookupWebsiteGeoLocation,
   detectCdnOrProxy,
   clearGeoCache,

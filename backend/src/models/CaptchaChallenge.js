@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const captchaChallengeSchema = new mongoose.Schema(
   {
@@ -14,4 +14,4 @@ const captchaChallengeSchema = new mongoose.Schema(
 
 captchaChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
-module.exports = mongoose.model('CaptchaChallenge', captchaChallengeSchema);
+export default mongoose.model('CaptchaChallenge', captchaChallengeSchema);

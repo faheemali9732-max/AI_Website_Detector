@@ -1,5 +1,5 @@
-const axios = require('axios');
-const config = require('../config/env');
+import axios from 'axios';
+import config from '../config/env.js';
 
 const TRANSIENT_NETWORK_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN', 'ECONNREFUSED']);
 
@@ -105,7 +105,7 @@ async function getAiEngineHealth() {
   };
 }
 
-module.exports = {
+export {
   callAiEngine,
   getAiEngineHealth,
 };

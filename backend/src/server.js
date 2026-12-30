@@ -1,11 +1,11 @@
-const http = require('http');
-const config = require('./config/env');
-const logger = require('./config/logger');
-const { connectDatabase, disconnectDatabase, getDatabaseStatus } = require('./config/db');
-const { initSocketServer } = require('./sockets/socketManager');
-const { initJobQueue } = require('./jobs/scanQueue');
-const { initWebsiteMonitorScheduler } = require('./services/websiteMonitoringService');
-const { createApp } = require('./app');
+import http from 'http';
+import config from './config/env.js';
+import logger from './config/logger.js';
+import { connectDatabase, disconnectDatabase, getDatabaseStatus } from './config/db.js';
+import { initSocketServer } from './sockets/socketManager.js';
+import { initJobQueue } from './jobs/scanQueue.js';
+import { initWebsiteMonitorScheduler } from './services/websiteMonitoringService.js';
+import { createApp } from './app.js';
 
 async function startServer() {
   await connectDatabase();

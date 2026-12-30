@@ -1,13 +1,13 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { checkVirusTotalFileHash } = require('../providers/threatIntelProviders');
-const {
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { checkVirusTotalFileHash } from '../providers/threatIntelProviders.js';
+import {
   checkEmailBreaches,
-} = require('../providers/communicationProviders');
-const { analyzeWebsite, detectBrandImpersonation } = require('./websiteIntelService');
-const { analyzeLink } = require('./linkScannerService');
-const { buildExplainableReport } = require('./riskScoringService');
+} from '../providers/communicationProviders.js';
+import { analyzeWebsite, detectBrandImpersonation } from './websiteIntelService.js';
+import { analyzeLink } from './linkScannerService.js';
+import { buildExplainableReport } from './riskScoringService.js';
 
 async function analyzeSocialScam({ contentText = '', profileOrPostUrl = '' }, userId = null) {
   const factors = [];
@@ -391,7 +391,7 @@ async function analyzeQrPayload({ decodedPayload }, userId = null) {
   });
 }
 
-module.exports = {
+export {
   analyzeSocialScam,
   analyzeJobScam,
   analyzeInvestmentScam,

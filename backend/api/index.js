@@ -1,6 +1,6 @@
-const express = require('express');
-const { configureApp } = require('../src/app');
-const { connectDatabase } = require('../src/config/db');
+import express from 'express';
+import { configureApp } from '../src/app.js';
+import { connectDatabase } from '../src/config/db.js';
 
 const app = express();
 
@@ -22,4 +22,4 @@ configureApp(app, {
  * Vercel Services Express entrypoint: directly exports the configured Express
  * application while ensuring warm cached MongoDB Atlas connectivity per request.
  */
-module.exports = app;
+export default app;

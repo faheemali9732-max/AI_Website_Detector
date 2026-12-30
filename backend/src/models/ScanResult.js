@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const riskFactorSchema = new mongoose.Schema(
   {
@@ -49,4 +49,4 @@ const scanResultSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('ScanResult', scanResultSchema);
+export default mongoose.model('ScanResult', scanResultSchema);

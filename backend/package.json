@@ -2,8 +2,8 @@
   "name": "ai-website-detector-backend",
   "version": "1.0.0",
   "description": "Backend REST API and Socket.IO server for AI Website Detector",
+  "type": "module",
   "main": "src/server.js",
-  "type": "commonjs",
   "scripts": {
     "dev": "nodemon --watch src src/server.js",
     "start": "node src/server.js",

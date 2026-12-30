@@ -1,7 +1,8 @@
-const { Server } = require('socket.io');
-const jwt = require('jsonwebtoken');
-const config = require('../config/env');
-const logger = require('../config/logger');
+import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
+import config from '../config/env.js';
+import logger from '../config/logger.js';
+import { corsOriginCallback } from '../utils/corsOrigins.js';
 
 let io = null;
 
@@ -19,7 +20,6 @@ function parseCookieHeader(cookieHeader = '') {
 }
 
 function initSocketServer(httpServer) {
-  const { corsOriginCallback } = require('../utils/corsOrigins');
   io = new Server(httpServer, {
     cors: {
       origin: corsOriginCallback,
@@ -69,7 +69,7 @@ function broadcastAnnouncement(payload) {
   io.emit('notification:announcement', payload);
 }
 
-module.exports = {
+export {
   initSocketServer,
   emitToUser,
   broadcastAnnouncement,

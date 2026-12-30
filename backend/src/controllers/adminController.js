@@ -1,11 +1,11 @@
-const { User, Scan, ScamReport, Feedback, AuditLog, APIUsage, ModelVersion, Notification } = require('../models');
-const { getDatabaseStatus } = require('../config/db');
-const { getAiEngineHealth } = require('../services/aiEngineClient');
-const { getQueueStats } = require('../jobs/scanQueue');
-const { getAllProviderStatuses } = require('../providers/commerceAndAiProviders');
-const { broadcastAnnouncement } = require('../sockets/socketManager');
-const { sendSuccess } = require('../utils/apiResponse');
-const AppError = require('../utils/AppError');
+import { User, Scan, ScamReport, Feedback, AuditLog, APIUsage, ModelVersion, Notification } from '../models/index.js';
+import { getDatabaseStatus } from '../config/db.js';
+import { getAiEngineHealth } from '../services/aiEngineClient.js';
+import { getQueueStats } from '../jobs/scanQueue.js';
+import { getAllProviderStatuses } from '../providers/commerceAndAiProviders.js';
+import { broadcastAnnouncement } from '../sockets/socketManager.js';
+import { sendSuccess } from '../utils/apiResponse.js';
+import AppError from '../utils/AppError.js';
 
 async function getAdminAnalytics(_req, res, next) {
   try {
@@ -215,7 +215,7 @@ async function getSystemHealth(_req, res, next) {
   }
 }
 
-module.exports = {
+export {
   getAdminAnalytics,
   listUsers,
   updateUserStatusOrRole,

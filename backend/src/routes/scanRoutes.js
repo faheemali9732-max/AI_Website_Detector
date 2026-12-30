@@ -1,8 +1,8 @@
-const express = require('express');
-const scanController = require('../controllers/scanController');
-const { requireAuth } = require('../middleware/authMiddleware');
-const { scanLimiter } = require('../middleware/rateLimiters');
-const { createUploadMiddleware } = require('../middleware/uploadMiddleware');
+import express from 'express';
+import * as scanController from '../controllers/scanController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+import { scanLimiter } from '../middleware/rateLimiters.js';
+import { createUploadMiddleware } from '../middleware/uploadMiddleware.js';
 
 const router = express.Router();
 
@@ -42,4 +42,4 @@ router.post('/:id/share', scanController.createShareLink);
 router.get('/:id/export', scanController.exportReport);
 router.delete('/:id', scanController.deleteScan);
 
-module.exports = { router };
+export { router };

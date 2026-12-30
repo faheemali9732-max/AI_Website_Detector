@@ -1,5 +1,5 @@
-const axios = require('axios');
-const { APIUsage } = require('../models');
+import axios from 'axios';
+import { APIUsage } from '../models/index.js';
 
 const cacheStore = new Map();
 
@@ -162,7 +162,7 @@ function unavailableProvider(provider, reason) {
   };
 }
 
-module.exports = {
+export {
   executeProviderRequest,
   unavailableProvider,
   getCached,

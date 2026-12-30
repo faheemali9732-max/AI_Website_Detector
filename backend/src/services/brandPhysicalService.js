@@ -1,8 +1,8 @@
-const { analyzeWebsite } = require('./websiteIntelService');
-const { analyzeQrEvidence } = require('./qrEvidenceService');
-const { lookupManufacturerRecord } = require('./brandRegistryService');
-const { processEvidenceFiles, parseStructuredEntitiesFromText } = require('./evidenceProcessingService');
-const { buildExplainableReport } = require('./riskScoringService');
+import { analyzeWebsite } from './websiteIntelService.js';
+import { analyzeQrEvidence } from './qrEvidenceService.js';
+import { lookupManufacturerRecord } from './brandRegistryService.js';
+import { processEvidenceFiles, parseStructuredEntitiesFromText } from './evidenceProcessingService.js';
+import { buildExplainableReport } from './riskScoringService.js';
 
 async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null) {
   const {
@@ -89,6 +89,6 @@ async function verifyPhysicalBrandAndProduct(payload, files = [], userId = null)
   return report;
 }
 
-module.exports = {
+export {
   verifyPhysicalBrandAndProduct,
 };

@@ -1,22 +1,21 @@
-const express = require('express');
-const helmet = require('helmet');
-const cors = require('cors');
-const cookieParser = require('cookie-parser');
-const swaggerUi = require('swagger-ui-express');
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import swaggerUi from 'swagger-ui-express';
 
-const config = require('./config/env');
-const swaggerSpec = require('./config/swagger');
-const { requestTracker } = require('./middleware/requestId');
-const { globalLimiter } = require('./middleware/rateLimiters');
-const { nosqlSanitize } = require('./security/nosqlSanitize');
-const { csrfProtection } = require('./security/csrfMiddleware');
-const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
-const { apiV1Routes } = require('./routes');
+import config from './config/env.js';
+import swaggerSpec from './config/swagger.js';
+import { requestTracker } from './middleware/requestId.js';
+import { globalLimiter } from './middleware/rateLimiters.js';
+import { nosqlSanitize } from './security/nosqlSanitize.js';
+import { csrfProtection } from './security/csrfMiddleware.js';
+import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { apiV1Routes } from './routes/index.js';
+import { parseConfiguredOrigins, corsOriginCallback } from './utils/corsOrigins.js';
 
 function configureApp(app, { beforeRoutes } = {}) {
   app.set('trust proxy', 1);
-
-  const { parseConfiguredOrigins, corsOriginCallback } = require('./utils/corsOrigins');
   const allowedOrigins = parseConfiguredOrigins();
 
   app.use(
@@ -72,4 +71,4 @@ function createApp() {
   return configureApp(app);
 }
 
-module.exports = { createApp, configureApp };
+export { createApp, configureApp };

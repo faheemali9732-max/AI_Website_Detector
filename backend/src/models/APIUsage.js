@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const apiUsageSchema = new mongoose.Schema(
   {
@@ -17,4 +17,4 @@ const apiUsageSchema = new mongoose.Schema(
 apiUsageSchema.index({ createdAt: -1 });
 apiUsageSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
 
-module.exports = mongoose.model('APIUsage', apiUsageSchema);
+export default mongoose.model('APIUsage', apiUsageSchema);

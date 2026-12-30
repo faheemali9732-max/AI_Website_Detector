@@ -1,8 +1,8 @@
-const config = require('../config/env');
-const { ProductCatalogCache } = require('../models');
-const { executeProviderRequest, unavailableProvider } = require('./baseProvider');
-const { isSmtpConfigured, isTwilioConfigured } = require('./communicationProviders');
-const { isIsbnCode } = require('../services/contentClassifierService');
+import config from '../config/env.js';
+import { ProductCatalogCache } from '../models/index.js';
+import { executeProviderRequest, unavailableProvider } from './baseProvider.js';
+import { isSmtpConfigured, isTwilioConfigured } from './communicationProviders.js';
+import { isIsbnCode } from '../services/contentClassifierService.js';
 
 const PUBLIC_HEADERS = {
   'User-Agent': 'AIWebsiteDetector/2.0 (https://localhost; support@aiwebsitedetector.local)',
@@ -896,7 +896,7 @@ function getAllProviderStatuses() {
   };
 }
 
-module.exports = {
+export {
   lookupBarcode,
   searchCatalogByQueryHint,
   fetchExchangeRates,

@@ -330,7 +330,7 @@ function inspectWebsiteProfile({
   };
 }
 
-module.exports = {
+export {
   inspectWebsiteProfile,
   buildWebsiteAssessmentSummary,
 };

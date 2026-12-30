@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const websiteAnalysisSchema = new mongoose.Schema(
   {
@@ -19,4 +19,4 @@ const websiteAnalysisSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('WebsiteAnalysis', websiteAnalysisSchema);
+export default mongoose.model('WebsiteAnalysis', websiteAnalysisSchema);

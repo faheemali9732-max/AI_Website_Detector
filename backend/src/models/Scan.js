@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const scanSchema = new mongoose.Schema(
   {
@@ -64,4 +64,4 @@ const scanSchema = new mongoose.Schema(
 scanSchema.index({ userId: 1, createdAt: -1 });
 scanSchema.index({ userId: 1, scanType: 1, riskCategory: 1 });
 
-module.exports = mongoose.model('Scan', scanSchema);
+export default mongoose.model('Scan', scanSchema);

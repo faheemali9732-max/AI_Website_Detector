@@ -1,8 +1,8 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { callAiEngine } = require('./aiEngineClient');
-const { ScanResult } = require('../models');
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { callAiEngine } from './aiEngineClient.js';
+import { ScanResult } from '../models/index.js';
 
 const KNOWN_CONSUMER_BRANDS = [
   'Nike', 'Adidas', 'Puma', 'Apple', 'Samsung', 'Sony', 'Logitech', 'Rolex',
@@ -172,7 +172,7 @@ async function processEvidenceFiles(files = [], categories = [], userId = null) 
   };
 }
 
-module.exports = {
+export {
   parseStructuredEntitiesFromText,
   parseEmlContent,
   processEvidenceFiles,

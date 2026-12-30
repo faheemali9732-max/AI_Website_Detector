@@ -283,7 +283,7 @@ function parseGs1Payload(rawInput = '') {
   return empty;
 }
 
-module.exports = {
+export {
   parseGs1Payload,
   validateGs1GtinChecksum,
   getGs1LookupCandidates,

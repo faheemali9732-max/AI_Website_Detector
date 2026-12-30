@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const modelVersionSchema = new mongoose.Schema(
   {
@@ -22,4 +22,4 @@ const modelVersionSchema = new mongoose.Schema(
 
 modelVersionSchema.index({ modelName: 1, version: 1 }, { unique: true });
 
-module.exports = mongoose.model('ModelVersion', modelVersionSchema);
+export default mongoose.model('ModelVersion', modelVersionSchema);

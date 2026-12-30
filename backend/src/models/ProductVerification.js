@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const productVerificationSchema = new mongoose.Schema(
   {
@@ -34,4 +34,4 @@ const productVerificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('ProductVerification', productVerificationSchema);
+export default mongoose.model('ProductVerification', productVerificationSchema);

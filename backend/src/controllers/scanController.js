@@ -1,35 +1,35 @@
-const crypto = require('crypto');
-const {
+import crypto from 'crypto';
+import {
   Scan,
   ScanResult,
   WebsiteAnalysis,
   LinkAnalysis,
   Notification,
   UserSettings,
-} = require('../models');
-const fs = require('fs');
-const { sha256 } = require('../security/cryptoUtils');
-const { cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
-const { emitToUser } = require('../sockets/socketManager');
-const { analyzeWebsite } = require('../services/websiteIntelService');
-const { analyzeLink } = require('../services/linkScannerService');
-const {
+} from '../models/index.js';
+import fs from 'fs';
+import { sha256 } from '../security/cryptoUtils.js';
+import { cleanupUploadedFiles } from '../middleware/uploadMiddleware.js';
+import { emitToUser } from '../sockets/socketManager.js';
+import { analyzeWebsite } from '../services/websiteIntelService.js';
+import { analyzeLink } from '../services/linkScannerService.js';
+import {
   analyzeEmailSecurity,
   analyzeSmsWhatsapp,
-} = require('../services/communicationsIntelService');
-const {
+} from '../services/communicationsIntelService.js';
+import {
   analyzePaymentSafety,
   analyzeBrandImpersonation,
-} = require('../services/specializedScannersService');
-const { processEvidenceFiles, parseStructuredEntitiesFromText, parseEmlContent } = require('../services/evidenceProcessingService');
-const { analyzeQrEvidence } = require('../services/qrEvidenceService');
-const { generateGeminiScanInsight } = require('../services/aiEnrichmentService');
-const { inspectWebsiteHistory } = require('../services/historicalIntelService');
-const { lookupWebsiteGeoLocation } = require('../services/geoLocationService');
-const { analyzeVisualClone } = require('../services/visualCloneService');
-const { buildExplainableReport, categorizeRiskScore } = require('../services/riskScoringService');
-const { sendSuccess } = require('../utils/apiResponse');
-const AppError = require('../utils/AppError');
+} from '../services/specializedScannersService.js';
+import { processEvidenceFiles, parseStructuredEntitiesFromText, parseEmlContent } from '../services/evidenceProcessingService.js';
+import { analyzeQrEvidence } from '../services/qrEvidenceService.js';
+import { generateGeminiScanInsight } from '../services/aiEnrichmentService.js';
+import { inspectWebsiteHistory } from '../services/historicalIntelService.js';
+import { lookupWebsiteGeoLocation } from '../services/geoLocationService.js';
+import { analyzeVisualClone } from '../services/visualCloneService.js';
+import { buildExplainableReport, categorizeRiskScore } from '../services/riskScoringService.js';
+import { sendSuccess } from '../utils/apiResponse.js';
+import AppError from '../utils/AppError.js';
 
 async function persistScanResult(userId, { scanType, target, normalizedTarget = '', summary = '', durationMs = 0, report, files = [], externalAiConsent = true }) {
   const settings = await UserSettings.findOne({ userId }).lean();
@@ -863,7 +863,7 @@ async function scanWebsiteGeoLocation(req, res, next) {
   }
 }
 
-module.exports = {
+export {
   universalScan,
   scanWebsite,
   scanLink,

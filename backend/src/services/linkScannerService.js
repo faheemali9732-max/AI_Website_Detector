@@ -1,6 +1,6 @@
-const { assertSafeExternalUrl, safeFetchUrl } = require('../security/ssrfGuard');
-const { analyzeWebsite } = require('./websiteIntelService');
-const { buildExplainableReport } = require('./riskScoringService');
+import { assertSafeExternalUrl, safeFetchUrl } from '../security/ssrfGuard.js';
+import { analyzeWebsite } from './websiteIntelService.js';
+import { buildExplainableReport } from './riskScoringService.js';
 
 const SHORTENER_DOMAINS = new Set([
   'bit.ly',
@@ -152,7 +152,7 @@ async function analyzeLink(rawUrl, userId = null, options = {}) {
   });
 }
 
-module.exports = {
+export {
   analyzeLink,
   SHORTENER_DOMAINS,
 };

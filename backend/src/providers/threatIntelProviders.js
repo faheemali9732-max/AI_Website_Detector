@@ -1,5 +1,5 @@
-const config = require('../config/env');
-const { executeProviderRequest, unavailableProvider } = require('./baseProvider');
+import config from '../config/env.js';
+import { executeProviderRequest, unavailableProvider } from './baseProvider.js';
 
 async function checkGoogleSafeBrowsing(url, userId = null) {
   const apiKey = config.providers.googleSafeBrowsingApiKey;
@@ -234,7 +234,7 @@ async function fetchRdapDomain(domain, userId = null) {
   };
 }
 
-module.exports = {
+export {
   checkGoogleSafeBrowsing,
   checkVirusTotalUrl,
   checkVirusTotalFileHash,

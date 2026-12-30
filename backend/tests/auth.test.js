@@ -1,8 +1,13 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
-const { createApp } = require('../src/app');
-const { OTPVerification, User } = require('../src/models');
+import request from 'supertest';
+import mongoose from 'mongoose';
+import axios from 'axios';
+import mmsPkg from 'mongodb-memory-server';
+import { createApp } from '../src/app.js';
+import config from '../src/config/env.js';
+import { sendEmail } from '../src/providers/communicationProviders.js';
+import { OTPVerification, User } from '../src/models/index.js';
+
+const { MongoMemoryServer } = mmsPkg;
 
 let mongod;
 let app;
@@ -202,10 +207,6 @@ describe('Phase 2 Authentication & Security Flows', () => {
   });
 
   it('supports HTTPS free-tier email providers (Resend & Brevo) for Render Free compatibility and reports missing configuration honestly', async () => {
-    const axios = require('axios');
-    const config = require('../src/config/env');
-    const { sendEmail } = require('../src/providers/communicationProviders');
-
     const prevEmail = { ...config.email };
     const prevSmtp = { ...config.smtp };
     const prevProd = config.isProd;

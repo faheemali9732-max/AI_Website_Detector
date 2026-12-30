@@ -1,16 +1,16 @@
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-const config = require('../config/env');
-const { User, Session, PasswordReset, UserSettings, Notification, AuditLog } = require('../models');
-const {
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import config from '../config/env.js';
+import { User, Session, PasswordReset, UserSettings, Notification, AuditLog } from '../models/index.js';
+import {
   normalizeEmail,
   generateSecureToken,
   sha256,
-} = require('../security/cryptoUtils');
-const { issueCsrfToken } = require('../security/csrfMiddleware');
-const { issueOtp, verifyOtpCode } = require('../services/otpService');
-const { sendSuccess } = require('../utils/apiResponse');
-const AppError = require('../utils/AppError');
+} from '../security/cryptoUtils.js';
+import { issueCsrfToken } from '../security/csrfMiddleware.js';
+import { issueOtp, verifyOtpCode } from '../services/otpService.js';
+import { sendSuccess } from '../utils/apiResponse.js';
+import AppError from '../utils/AppError.js';
 
 const BCRYPT_ROUNDS = config.isTest ? 8 : 12;
 
@@ -556,7 +556,7 @@ async function getMe(req, res, next) {
   }
 }
 
-module.exports = {
+export {
   getCsrf,
   register,
   verifyRegistrationOtp,

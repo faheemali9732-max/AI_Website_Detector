@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const userSettingsSchema = new mongoose.Schema(
   {
@@ -22,4 +22,4 @@ const userSettingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-module.exports = mongoose.model('UserSettings', userSettingsSchema);
+export default mongoose.model('UserSettings', userSettingsSchema);

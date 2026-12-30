@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+import crypto from 'crypto';
 
 function sendSuccess(res, { statusCode = 200, message = 'Success', data = null, meta = {} } = {}) {
   return res.status(statusCode).json({
@@ -28,7 +28,7 @@ function sendError(res, { statusCode = 500, code = 'INTERNAL_ERROR', message = '
   });
 }
 
-module.exports = {
+export {
   sendSuccess,
   sendError,
 };

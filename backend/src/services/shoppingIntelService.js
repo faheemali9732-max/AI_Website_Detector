@@ -1,6 +1,6 @@
-const { analyzeWebsite } = require('./websiteIntelService');
-const { callAiEngine } = require('./aiEngineClient');
-const { buildExplainableReport } = require('./riskScoringService');
+import { analyzeWebsite } from './websiteIntelService.js';
+import { callAiEngine } from './aiEngineClient.js';
+import { buildExplainableReport } from './riskScoringService.js';
 
 async function analyzeShoppingScam(payload, userId = null) {
   const { storeUrl = '', storeName = '', paymentMethodsText = '', returnPolicyText = '', discountClaimPercent = null } = payload;
@@ -190,7 +190,7 @@ async function analyzeFakeReviews(payload) {
   });
 }
 
-module.exports = {
+export {
   analyzeShoppingScam,
   analyzeFakeReviews,
 };

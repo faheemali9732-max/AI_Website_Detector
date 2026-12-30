@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+import crypto from 'crypto';
 
 function generateSecureOtp(digits = 6) {
   const min = 10 ** (digits - 1);
@@ -67,7 +67,7 @@ function evaluatePasswordStrength(password = '') {
   return { score, label, valid, checks };
 }
 
-module.exports = {
+export {
   generateSecureOtp,
   generateSecureToken,
   sha256,

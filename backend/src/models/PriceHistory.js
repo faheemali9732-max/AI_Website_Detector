@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const priceHistorySchema = new mongoose.Schema(
   {
@@ -15,4 +15,4 @@ const priceHistorySchema = new mongoose.Schema(
 
 priceHistorySchema.index({ productKey: 1, observedAt: -1 });
 
-module.exports = mongoose.model('PriceHistory', priceHistorySchema);
+export default mongoose.model('PriceHistory', priceHistorySchema);
