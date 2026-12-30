@@ -5,10 +5,10 @@ const dotenv = require('dotenv');
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
 
-const NODE_ENV = process.env.NODE_ENV || 'development';
+const isVercel = Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
+const NODE_ENV = String(process.env.NODE_ENV || (isVercel ? 'production' : 'development')).trim();
 const isProd = NODE_ENV === 'production';
 const isTest = NODE_ENV === 'test';
-const isVercel = Boolean(process.env.VERCEL);
 
 function requireSecret(name, fallbackForTest) {
   const val = process.env[name];

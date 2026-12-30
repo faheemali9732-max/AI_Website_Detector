@@ -466,8 +466,27 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     const serverlessHandler = require('../api/index.js');
     expect(typeof serverlessHandler).toBe('function');
 
-    // Unconfigured CRON_SECRET rejects cleanly (503)
+    // Vercel serverless logger must never load pino-pretty worker transport even if NODE_ENV !== 'production'
+    const loggerMod = require('../src/config/logger');
     const config = require('../src/config/env');
+    const prevIsVercel = config.isVercel;
+    const prevIsProd = config.isProd;
+    const prevIsTest = config.isTest;
+    try {
+      config.isVercel = true;
+      config.isProd = false;
+      config.isTest = false;
+      expect(loggerMod.buildDevTransport()).toBeUndefined();
+      config.isVercel = false;
+      config.isProd = true;
+      expect(loggerMod.buildDevTransport()).toBeUndefined();
+    } finally {
+      config.isVercel = prevIsVercel;
+      config.isProd = prevIsProd;
+      config.isTest = prevIsTest;
+    }
+
+    // Unconfigured CRON_SECRET rejects cleanly (503)
     const prevCronSecret = config.cronSecret;
     try {
       config.cronSecret = '';

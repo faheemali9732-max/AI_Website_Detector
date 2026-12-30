@@ -1,6 +1,25 @@
 const pino = require('pino');
 const config = require('./env');
 
+function buildDevTransport() {
+  if (config.isProd || config.isTest || config.isVercel || process.env.PINO_PRETTY === 'false') {
+    return undefined;
+  }
+  try {
+    const resolvedTarget = require.resolve('pino-pretty');
+    return {
+      target: resolvedTarget,
+      options: {
+        colorize: true,
+        translateTime: 'SYS:standard',
+        ignore: 'pid,hostname',
+      },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 const logger = pino({
   level: config.isTest ? 'silent' : process.env.LOG_LEVEL || 'info',
   redact: {
@@ -20,17 +39,8 @@ const logger = pino({
     ],
     censor: '[REDACTED]',
   },
-  transport:
-    !config.isProd && !config.isTest
-      ? {
-          target: 'pino-pretty',
-          options: {
-            colorize: true,
-            translateTime: 'SYS:standard',
-            ignore: 'pid,hostname',
-          },
-        }
-      : undefined,
+  transport: buildDevTransport(),
 });
 
 module.exports = logger;
+module.exports.buildDevTransport = buildDevTransport;
