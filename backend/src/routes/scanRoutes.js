@@ -42,4 +42,4 @@ router.post('/:id/share', scanController.createShareLink);
 router.get('/:id/export', scanController.exportReport);
 router.delete('/:id', scanController.deleteScan);
 
-module.exports = router;
+module.exports = { router };

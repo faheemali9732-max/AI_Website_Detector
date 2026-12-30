@@ -5,7 +5,7 @@ const { connectDatabase, disconnectDatabase, getDatabaseStatus } = require('./co
 const { initSocketServer } = require('./sockets/socketManager');
 const { initJobQueue } = require('./jobs/scanQueue');
 const { initWebsiteMonitorScheduler } = require('./services/websiteMonitoringService');
-const createApp = require('./app');
+const { createApp } = require('./app');
 
 async function startServer() {
   await connectDatabase();

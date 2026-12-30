@@ -2,7 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const createApp = require('../src/app');
+const { createApp } = require('../src/app');
 const { User, UserSettings } = require('../src/models');
 
 let mongod;

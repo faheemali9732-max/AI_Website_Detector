@@ -1,21 +1,19 @@
-const { resolveExport } = require('./utils/cjsInterop');
-const express = resolveExport(require('express'));
-const helmet = resolveExport(require('helmet'));
-const cors = resolveExport(require('cors'));
-const cookieParser = resolveExport(require('cookie-parser'));
-const swaggerUi = resolveExport(require('swagger-ui-express'));
+const express = require('express');
+const helmet = require('helmet');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const swaggerUi = require('swagger-ui-express');
 
-const config = resolveExport(require('./config/env'));
-const swaggerSpec = resolveExport(require('./config/swagger'));
-const requestTracker = resolveExport(require('./middleware/requestId'), 'requestTracker');
-const { globalLimiter } = resolveExport(require('./middleware/rateLimiters'));
-const { nosqlSanitize } = resolveExport(require('./security/nosqlSanitize'));
-const { csrfProtection } = resolveExport(require('./security/csrfMiddleware'));
-const { notFoundHandler, errorHandler } = resolveExport(require('./middleware/errorHandler'));
-const apiV1Routes = resolveExport(require('./routes'));
+const config = require('./config/env');
+const swaggerSpec = require('./config/swagger');
+const { requestTracker } = require('./middleware/requestId');
+const { globalLimiter } = require('./middleware/rateLimiters');
+const { nosqlSanitize } = require('./security/nosqlSanitize');
+const { csrfProtection } = require('./security/csrfMiddleware');
+const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
+const { apiV1Routes } = require('./routes');
 
-function createApp() {
-  const app = express();
+function configureApp(app, { beforeRoutes } = {}) {
   app.set('trust proxy', 1);
 
   const { parseConfiguredOrigins, corsOriginCallback } = require('./utils/corsOrigins');
@@ -53,6 +51,10 @@ function createApp() {
   app.use('/api', globalLimiter);
   app.use(csrfProtection);
 
+  if (typeof beforeRoutes === 'function') {
+    app.use('/api', beforeRoutes);
+  }
+
   // Swagger OpenAPI docs
   app.get('/api/v1/docs.json', (_req, res) => res.json(swaggerSpec));
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
@@ -65,6 +67,9 @@ function createApp() {
   return app;
 }
 
-Object.defineProperty(createApp, 'createApp', { value: createApp, enumerable: false });
-Object.defineProperty(createApp, 'default', { value: createApp, enumerable: false });
-module.exports = createApp;
+function createApp() {
+  const app = express();
+  return configureApp(app);
+}
+
+module.exports = { createApp, configureApp };

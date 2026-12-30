@@ -1,32 +1,25 @@
-const { resolveExport } = require('../src/utils/cjsInterop');
-const appModule = require('../src/app');
-const dbModule = require('../src/config/db');
+const express = require('express');
+const { configureApp } = require('../src/app');
+const { connectDatabase } = require('../src/config/db');
 
-const connectDatabase = resolveExport(dbModule, 'connectDatabase');
-let cachedApp = null;
+const app = express();
 
-function getExpressApp() {
-  if (!cachedApp) {
-    const createApp = resolveExport(appModule, 'createApp');
-    if (typeof createApp !== 'function') {
-      throw new TypeError(
-        `createApp export could not be resolved as a function (type=${typeof appModule}, keys=${Object.keys(appModule || {}).join(',')})`
-      );
+configureApp(app, {
+  beforeRoutes: async (req, _res, next) => {
+    try {
+      await connectDatabase();
+      return next();
+    } catch (err) {
+      if (req.path === '/v1/health' || req.path === '/v1/ready') {
+        return next();
+      }
+      return next(err);
     }
-    cachedApp = createApp();
-  }
-  return cachedApp;
-}
-
-// Pre-initialize Express app synchronously when module loads in warm containers
-cachedApp = getExpressApp();
+  },
+});
 
 /**
- * Vercel Serverless Express entrypoint: ensures a warm cached MongoDB Atlas
- * connection before delegating HTTP traffic to the Express application.
+ * Vercel Services Express entrypoint: directly exports the configured Express
+ * application while ensuring warm cached MongoDB Atlas connectivity per request.
  */
-module.exports = async function handler(req, res) {
-  await connectDatabase();
-  const app = getExpressApp();
-  return app(req, res);
-};
+module.exports = app;

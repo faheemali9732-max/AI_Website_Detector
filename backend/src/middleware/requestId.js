@@ -24,4 +24,4 @@ function requestTracker(req, res, next) {
   next();
 }
 
-module.exports = requestTracker;
+module.exports = { requestTracker };

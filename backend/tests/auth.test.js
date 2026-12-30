@@ -1,7 +1,7 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const createApp = require('../src/app');
+const { createApp } = require('../src/app');
 const { OTPVerification, User } = require('../src/models');
 
 let mongod;

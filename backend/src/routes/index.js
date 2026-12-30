@@ -1,9 +1,8 @@
-const { resolveExport } = require('../utils/cjsInterop');
-const express = resolveExport(require('express'));
-const authRoutes = resolveExport(require('./authRoutes'));
-const scanRoutes = resolveExport(require('./scanRoutes'));
-const platformRoutes = resolveExport(require('./platformRoutes'));
-const adminRoutes = resolveExport(require('./adminRoutes'));
+const express = require('express');
+const { router: authRoutes } = require('./authRoutes');
+const { router: scanRoutes } = require('./scanRoutes');
+const { router: platformRoutes } = require('./platformRoutes');
+const { router: adminRoutes } = require('./adminRoutes');
 const scanController = require('../controllers/scanController');
 const platformController = require('../controllers/platformController');
 const { requireAuth } = require('../middleware/authMiddleware');
@@ -51,4 +50,4 @@ router.get('/reports', requireAuth, scanController.getScanHistory);
 router.get('/reports/:id/export', requireAuth, scanController.exportReport);
 router.use('/', platformRoutes);
 
-module.exports = router;
+module.exports = { apiV1Routes: router };

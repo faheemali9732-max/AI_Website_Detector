@@ -54,4 +54,4 @@ router.get('/threat-intel', platformController.getThreatIntelFeed);
 router.post('/assistant/chat', optionalAssistantUpload, platformController.chatWithAssistant);
 router.post('/feedback', platformController.submitFeedback);
 
-module.exports = router;
+module.exports = { router };

@@ -4,7 +4,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const createApp = require('../src/app');
+const { createApp } = require('../src/app');
 const { User, UserSettings, ScamReport } = require('../src/models');
 
 const QUARANTINE_DIR = path.resolve(__dirname, '../uploads/quarantine');

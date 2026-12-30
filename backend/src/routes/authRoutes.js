@@ -1,6 +1,6 @@
 const express = require('express');
 const authController = require('../controllers/authController');
-const validate = require('../middleware/validate');
+const { validate } = require('../middleware/validate');
 const { requireAuth } = require('../middleware/authMiddleware');
 const { authLimiter, otpLimiter } = require('../middleware/rateLimiters');
 const {
@@ -27,4 +27,4 @@ router.post('/verify-recovery-otp', otpLimiter, validate(verifyRecoverySchema), 
 router.post('/reset-password', authLimiter, validate(resetPasswordSchema), authController.resetPassword);
 router.get('/me', requireAuth, authController.getMe);
 
-module.exports = router;
+module.exports = { router };

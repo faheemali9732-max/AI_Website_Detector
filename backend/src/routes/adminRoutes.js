@@ -20,4 +20,4 @@ router.patch('/users/:id', requireRole('admin'), adminController.updateUserStatu
 router.post('/announcements', requireRole('admin'), adminController.sendAdminAnnouncement);
 router.get('/logs', requireRole('admin'), adminController.getAuditLogs);
 
-module.exports = router;
+module.exports = { router };

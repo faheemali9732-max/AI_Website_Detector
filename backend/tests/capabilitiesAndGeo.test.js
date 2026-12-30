@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const axios = require('axios');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const createApp = require('../src/app');
+const { createApp } = require('../src/app');
 const { User, UserSettings } = require('../src/models');
 const { inspectHtmlPassive } = require('../src/services/websiteIntelService');
 const { lookupWebsiteGeoLocation, detectCdnOrProxy, clearGeoCache } = require('../src/services/geoLocationService');
@@ -462,21 +462,18 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
       axios.get = origGet;
     }
 
-    // Serverless entrypoint exports callable async handler cleanly without calling app.listen()
-    const serverlessHandler = require('../api/index.js');
-    expect(typeof serverlessHandler).toBe('function');
+    // Serverless entrypoint directly exports a configured Express application without calling app.listen()
+    const serverlessApp = require('../api/index.js');
+    expect(typeof serverlessApp).toBe('function');
+    expect(typeof serverlessApp.handle).toBe('function');
 
-    // CJS/ESM interop resolver supports bare function, .default wrapper, .createApp named, and nested .default.default
-    const { resolveExport } = require('../src/utils/cjsInterop');
-    const createAppMod = require('../src/app');
-    expect(typeof createAppMod).toBe('function');
-    expect(typeof createAppMod.default).toBe('function');
-    expect(typeof createAppMod.createApp).toBe('function');
-    const sampleFn = () => 'ok';
-    expect(resolveExport(sampleFn, 'createApp')).toBe(sampleFn);
-    expect(resolveExport({ default: sampleFn }, 'createApp')).toBe(sampleFn);
-    expect(resolveExport({ createApp: sampleFn }, 'createApp')).toBe(sampleFn);
-    expect(resolveExport({ default: { default: sampleFn } }, 'createApp')).toBe(sampleFn);
+    // Backend bootstrap modules expose explicit named exports rather than fragile bare-function defaults
+    const appExports = require('../src/app');
+    expect(typeof appExports.createApp).toBe('function');
+    expect(typeof appExports.configureApp).toBe('function');
+    expect(typeof require('../src/routes').apiV1Routes).toBe('function');
+    expect(typeof require('../src/middleware/requestId').requestTracker).toBe('function');
+    expect(typeof require('../src/middleware/validate').validate).toBe('function');
 
     // Vercel serverless logger must never load pino-pretty worker transport even if NODE_ENV !== 'production'
     const loggerMod = require('../src/config/logger');
