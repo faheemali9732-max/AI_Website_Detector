@@ -9,9 +9,15 @@ import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerMod
 const SCANNER_CONFIGS = {
   website: {
     title: 'AI Website Detection Engine',
-    subtitle: 'Analyze URLs for SSL validity, RDAP domain age, security headers, homographs, brand impersonation, and ML phishing probability.',
+    subtitle: 'Analyze websites for phishing, fake online store indicators, technology stack, SSL validity, RDAP domain age, security headers, homographs, and ML threat probability.',
     endpoint: '/scans/website',
-    fields: [{ name: 'url', label: 'Website URL', type: 'text', required: true, placeholder: 'https://example.com' }],
+    fields: [
+      { name: 'url', label: 'Website URL *', type: 'text', required: true, placeholder: 'https://example.com' },
+      { name: 'storeName', label: 'Store / Brand Name (Optional — Store Audit)', type: 'text', placeholder: 'Example Mart (optional)' },
+      { name: 'discountClaimPercent', label: 'Advertised Discount % (Optional — Fake Store Check)', type: 'number', placeholder: '85' },
+      { name: 'paymentMethodsText', label: 'Accepted / Requested Payment Methods (Optional)', type: 'text', placeholder: 'Credit Card, COD, or Advance Wallet/Crypto' },
+      { name: 'returnPolicyText', label: 'Return / Refund Policy Excerpt (Optional)', type: 'textarea', placeholder: 'Paste store refund policy if evaluating an e-commerce site...' },
+    ],
   },
   link: {
     title: 'Advanced Spam & Link Detector',
@@ -29,80 +35,44 @@ const SCANNER_CONFIGS = {
     fields: [{ name: 'domain', label: 'Domain, Website URL, or Public IP', type: 'text', required: true, placeholder: 'example.com' }],
   },
   brand: {
-    title: 'AI Brand & Impersonation Verification',
-    subtitle: 'Verify website brand impersonation OR physical brand evidence using logos, packaging photos, and official QR links.',
+    title: 'Brand & Website Clone Protection',
+    subtitle: 'Compare official brand domains against suspect domains and inspect website screenshots or logos for visual clone similarity.',
     endpoint: '/scans/brand',
-    evidenceTitle: 'Brand Logo & Packaging Evidence (Optional)',
-    evidenceCategories: ['Brand logo', 'Packaging photo', 'Authenticity label', 'QR code'],
+    evidenceTitle: 'Upload Website / Logo Screenshots for Visual Clone Check (1 image compares vs Brand Reference; 2 compares Suspect vs Reference)',
+    evidenceCategories: ['Website screenshot', 'Brand logo / header', 'QR code image'],
     supportsCodeScanner: true,
     codeTargetField: 'qrPayload',
     fields: [
-      { name: 'mode', label: 'Verification Mode', type: 'select', options: ['website', 'physical'], defaultValue: 'website' },
-      { name: 'brandName', label: 'Claimed Brand Name', type: 'text', placeholder: 'Nike, PayPal, Daraz, Samsung' },
-      { name: 'targetDomainOrUrl', label: 'Website or Domain (Website Mode)', type: 'text', placeholder: 'https://paypa1-support.tk' },
-      { name: 'qrPayload', label: 'Official QR Code Content (Optional)', type: 'text', placeholder: 'Decoded QR payload' },
+      { name: 'brandName', label: 'Official Brand Name', type: 'text', placeholder: 'PayPal, Google, Microsoft, JazzCash, HBL' },
+      { name: 'targetDomainOrUrl', label: 'Suspect Website or Domain (Optional)', type: 'text', placeholder: 'https://paypa1-support.tk' },
+      { name: 'captureTargetScreenshot', label: 'Attempt Safe Headless Screenshot Capture of Suspect URL (Public URLs only)', type: 'checkbox', defaultValue: false },
+      { name: 'qrPayload', label: 'Brand Verification QR URL (Optional)', type: 'text', placeholder: 'Decoded QR URL' },
     ],
   },
   screenshot: {
-    title: 'Upload Screenshot for Analysis',
-    subtitle: 'Analyze uploaded screenshots (login pages, fake ads, shopping offers, scam messages, visual clones) using OCR, CV layout similarity, and forensics—URL is optional.',
+    title: 'Website Screenshot Analysis',
+    subtitle: 'Analyze uploaded website screenshots (login pages, fake stores, payment requests, visual clones) using OCR, CV layout similarity, and image forensics.',
     endpoint: '/scans/screenshot',
-    evidenceTitle: 'Upload Screenshot (1 image compares vs Brand Fixtures; upload 2 images to compare Suspect vs Official Reference)',
-    evidenceCategories: ['Advertisement screenshot', 'Brand logo', 'Supporting document', 'Price tag', 'QR code'],
+    evidenceTitle: 'Upload Screenshot (1 image compares vs Brand Fixtures; 2 images compare Suspect vs Official Reference)',
+    evidenceCategories: ['Website screenshot', 'Checkout page', 'Brand logo / header', 'QR code image'],
     fields: [
       {
         name: 'screenshotContext',
         label: 'Screenshot Category',
         type: 'select',
-        options: ['suspicious_login', 'fake_ad', 'shopping_offer', 'fraudulent_message', 'payment_request', 'brand_impersonation', 'social_promotion'],
+        options: ['suspicious_login', 'brand_impersonation', 'fake_storefront', 'fraudulent_message', 'payment_request', 'fake_ad'],
         defaultValue: 'suspicious_login',
       },
       { name: 'claimedBrand', label: 'Claimed Brand (Optional — for Visual Clone Similarity Check)', type: 'text', placeholder: 'PayPal, Google, Microsoft, JazzCash, Easypaisa, HBL' },
-      { name: 'url', label: 'Website URL (Optional — verifies domain mismatch vs visual layout)', type: 'text', placeholder: 'https://example.com (optional when screenshot uploaded)' },
-    ],
-  },
-  shopping: {
-    title: 'Online Shopping Scam Detector',
-    subtitle: 'Verify e-commerce stores, checkout links, QR payment payloads, receipts, or suspicious seller offers.',
-    endpoint: '/scans/shopping',
-    evidenceTitle: 'Storefront, Receipt & Ad Evidence (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Purchase receipt', 'QR code', 'Supporting document'],
-    supportsCodeScanner: true,
-    codeTargetField: 'storeUrl',
-    fields: [
-      { name: 'storeUrl', label: 'Shopping Website URL', type: 'text', placeholder: 'https://shop-example.com' },
-      { name: 'storeName', label: 'Seller / Store Name (Optional)', type: 'text', placeholder: 'Example Mart' },
-      { name: 'discountClaimPercent', label: 'Advertised Discount % (Optional)', type: 'number', placeholder: '85' },
-      { name: 'paymentMethodsText', label: 'Requested Payment Methods', type: 'text', placeholder: 'COD, Credit Card, or Advance Crypto/Wallet' },
-      { name: 'returnPolicyText', label: 'Return / Refund Policy Excerpt', type: 'textarea', placeholder: 'Paste store return policy if listed...' },
-    ],
-  },
-  reviews: {
-    title: 'AI Fake Review Detector',
-    subtitle: 'Analyze review text, star ratings, or uploaded review screenshots using NLP and OCR—no URL required.',
-    endpoint: '/scans/reviews',
-    evidenceTitle: 'Review Screenshot Upload (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
-    fields: [
-      { name: 'productName', label: 'Product Name', type: 'text', placeholder: 'Wireless Headphones' },
-      { name: 'reviewsText', label: 'Reviews (one per line, optionally prefix with "5|" star rating)', type: 'textarea', placeholder: '5|Best product ever 100% genuine must buy!\n5|Product arrived broken and is a total scam.' },
-    ],
-  },
-  phone: {
-    title: 'Phone Number Spam Checker',
-    subtitle: 'Validate international E.164 format, detect country/prefix patterns, and check community spam reports without exposing private owners.',
-    endpoint: '/scans/phone',
-    fields: [
-      { name: 'countryCode', label: 'Default Country Code', type: 'text', defaultValue: '+92', placeholder: '+92' },
-      { name: 'phoneNumber', label: 'Phone Number', type: 'text', required: true, placeholder: '+923001234567' },
+      { name: 'url', label: 'Website URL (Optional — checks domain mismatch vs visual layout)', type: 'text', placeholder: 'https://example.com (optional when screenshot uploaded)' },
     ],
   },
   email: {
-    title: 'Email Security Scanner',
-    subtitle: 'Analyze email address, message text, uploaded email screenshots (OCR), .eml files, and optional SPF/DKIM/DMARC headers.',
+    title: 'Email Phishing Scanner',
+    subtitle: 'Analyze sender domain spoofing, reply-to mismatches, phishing links, uploaded email screenshots (OCR), .eml files, and SPF/DKIM/DMARC headers.',
     endpoint: '/scans/email',
     evidenceTitle: 'Email Screenshot or .EML File Upload (Optional)',
-    evidenceCategories: ['Supporting document', 'Advertisement screenshot'],
+    evidenceCategories: ['Email / message capture', 'Supporting evidence'],
     acceptExtraMime: ['message/rfc822', 'text/plain'],
     fields: [
       { name: 'senderEmail', label: 'Sender Email Address', type: 'email', placeholder: 'alert@example-support.tk' },
@@ -113,81 +83,29 @@ const SCANNER_CONFIGS = {
     ],
   },
   message: {
-    title: 'SMS & WhatsApp Scam Detector',
-    subtitle: 'Analyze suspicious message text or uploaded message screenshots in English, Urdu, or Roman Urdu—no URL required.',
+    title: 'SMS, WhatsApp & Chat Phishing Scanner',
+    subtitle: 'Analyze suspicious messages or chat transcripts (including manipulation, secrecy, or urgency pressure) in English, Urdu, or Roman Urdu—answers always shown in English.',
     endpoint: '/scans/message',
     evidenceTitle: 'Message Screenshot Upload (Optional, Supports EN/UR OCR)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
+    evidenceCategories: ['Email / message capture', 'Supporting evidence'],
     fields: [
-      { name: 'channel', label: 'Channel', type: 'select', options: ['whatsapp', 'sms'], defaultValue: 'whatsapp' },
-      { name: 'senderNumber', label: 'Sender Number (Optional)', type: 'text', placeholder: '+923001234567' },
-      { name: 'messageText', label: 'Suspicious Message Text', type: 'textarea', placeholder: 'Aapka Easypaisa account block hone wala hai, OTP bhejen... (or upload screenshot below)' },
-    ],
-  },
-  conversation: {
-    title: 'AI Scam Conversation Analyzer',
-    subtitle: 'Identify emotional manipulation, secrecy requests, romance scam appeals, extortion, and financial pressure.',
-    endpoint: '/scans/conversation',
-    fields: [{ name: 'conversationText', label: 'Paste Conversation Excerpt', type: 'textarea', required: true, placeholder: 'Paste suspicious chat transcript...' }],
-  },
-  breach: {
-    title: 'Data Breach Checker',
-    subtitle: 'Check email exposure via authorized breach intelligence providers (never displays leaked passwords).',
-    endpoint: '/scans/breach',
-    fields: [{ name: 'email', label: 'Email Address to Check', type: 'email', required: true, placeholder: 'you@example.com' }],
-  },
-  social: {
-    title: 'Social Media Scam Detector',
-    subtitle: 'Analyze suspicious giveaways, fake brand support posts, or ad screenshots.',
-    endpoint: '/scans/social',
-    evidenceTitle: 'Social Post / Ad Screenshot (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
-    fields: [
-      { name: 'contentText', label: 'Post / Ad Caption Text', type: 'textarea', placeholder: 'DM to claim giveaway or pay verification fee...' },
-      { name: 'profileOrPostUrl', label: 'Profile or Post Link (Optional)', type: 'text', placeholder: 'https://...' },
-    ],
-  },
-  job: {
-    title: 'AI Job Scam Detector',
-    subtitle: 'Analyze job ads, recruiter emails, offer letters, or job screenshots—company URL is optional.',
-    endpoint: '/scans/job',
-    evidenceTitle: 'Job Advertisement Screenshot or Offer Letter (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
-    acceptExtraMime: ['application/pdf', 'text/plain'],
-    fields: [
-      { name: 'companyName', label: 'Claimed Company Name', type: 'text', placeholder: 'Acme Global' },
-      { name: 'jobTitle', label: 'Job Title', type: 'text', placeholder: 'Remote Data Analyst' },
-      { name: 'contactEmail', label: 'Recruiter Email (Optional)', type: 'email', placeholder: 'hr@gmail.com' },
-      { name: 'salaryOffer', label: 'Promised Salary (Optional)', type: 'text', placeholder: '$500/day' },
-      { name: 'jobDescription', label: 'Job Offer / Recruitment Text', type: 'textarea', placeholder: 'Earn $500 daily from home, pay refundable registration fee...' },
-      { name: 'companyWebsite', label: 'Company URL (Optional)', type: 'text', placeholder: 'https://company-example.com' },
-    ],
-  },
-  investment: {
-    title: 'AI Investment Scam Detector',
-    subtitle: 'Analyze investment offers, promised returns, and ad screenshots—website URL is optional.',
-    endpoint: '/scans/investment',
-    evidenceTitle: 'Investment Ad Screenshot or Proof Photo (Optional)',
-    evidenceCategories: ['Advertisement screenshot', 'Supporting document'],
-    fields: [
-      { name: 'platformName', label: 'Platform / Scheme Name', type: 'text', placeholder: 'CryptoMax ROI' },
-      { name: 'promisedReturns', label: 'Promised Returns', type: 'text', placeholder: '40% weekly guaranteed' },
-      { name: 'pitchText', label: 'Investment Offer / Pitch Text', type: 'textarea', placeholder: 'Guaranteed 40% weekly ROI, deposit USDT before slots close...' },
-      { name: 'platformUrl', label: 'Platform Website URL (Optional)', type: 'text', placeholder: 'https://invest-example.xyz' },
+      { name: 'channel', label: 'Channel', type: 'select', options: ['whatsapp', 'sms', 'chat'], defaultValue: 'whatsapp' },
+      { name: 'senderNumber', label: 'Sender ID / Label (Optional)', type: 'text', placeholder: 'JazzCash Alert or +923001234567' },
+      { name: 'messageText', label: 'Suspicious Message or Chat Excerpt', type: 'textarea', placeholder: 'Paste SMS/WhatsApp message or suspicious chat transcript (English, Urdu, or Roman Urdu)...' },
     ],
   },
   payment: {
-    title: 'Payment Safety Checker',
-    subtitle: 'Verify payment links, payment QR codes, payment request screenshots, or instructions (never enter card numbers, CVV, or PINs).',
+    title: 'Website Payment & Checkout Safety',
+    subtitle: 'Verify website checkout URLs, payment QR codes, or transfer instructions before sending funds (never enter card numbers, CVV, or PINs).',
     endpoint: '/scans/payment',
-    evidenceTitle: 'Payment QR or Payment Request Screenshot (Optional)',
-    evidenceCategories: ['QR code', 'Advertisement screenshot', 'Purchase receipt'],
+    evidenceTitle: 'Checkout Page Screenshot or Payment QR (Optional)',
+    evidenceCategories: ['Checkout page', 'QR code image', 'Website screenshot'],
     supportsCodeScanner: true,
     codeTargetField: 'qrPayload',
     fields: [
-      { name: 'paymentUrl', label: 'Checkout / Payment Link (Optional)', type: 'text', placeholder: 'https://checkout-example.com/pay' },
+      { name: 'paymentUrl', label: 'Checkout / Payment Website URL (Optional)', type: 'text', placeholder: 'https://checkout-example.com/pay' },
       { name: 'qrPayload', label: 'Decoded Payment QR Content (Optional)', type: 'text', placeholder: 'upi://... or payment URL' },
-      { name: 'instructionText', label: 'Payment Request Text / Instructions', type: 'textarea', placeholder: 'Send via friends & family or share OTP...' },
+      { name: 'instructionText', label: 'Checkout / Payment Request Instructions', type: 'textarea', placeholder: 'Paste checkout instructions (e.g., advance personal wallet transfer or OTP prompt)...' },
     ],
   },
 };
@@ -225,18 +143,6 @@ export default function ConfigScannerPage({ scannerKey }) {
         .map((u) => u.trim())
         .filter(Boolean);
       delete payload.bulkUrls;
-    }
-
-    if (scannerKey === 'reviews') {
-      payload.reviews = String(values.reviewsText || '')
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-          const match = line.match(/^([1-5])\|(.*)$/);
-          return match ? { rating: Number(match[1]), text: match[2].trim() } : { rating: 5, text: line };
-        });
-      delete payload.reviewsText;
     }
 
     if (values.discountClaimPercent !== undefined && values.discountClaimPercent !== '') {

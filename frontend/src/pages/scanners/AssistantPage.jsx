@@ -6,7 +6,7 @@ import ProofPhotoUpload from '../../components/evidence/ProofPhotoUpload';
 
 const QUICK_PROMPTS = [
   'How do I tell if an HTTPS website is still a phishing site?',
-  'Explain why a 85% discount on an electronics site could be a scam.',
+  'What red flags indicate a fake online store checkout page?',
   'Maine ghalti se apna OTP share kar diya, ab kya karoon? (Roman Urdu)',
   'What does SPF/DKIM/DMARC failure in an email mean?',
 ];
@@ -62,7 +62,7 @@ export default function AssistantPage() {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      text: 'Assalam-o-Alaikum / Hello! I am the **AI Website Detector Security Assistant**. Ask me to explain any scan report, inspect an attached screenshot/product photo/QR/document, or guide you after a scam (English, Urdu, or Roman Urdu).',
+      text: 'Hello! I am the **AI Website Detector Security Assistant**. Ask me to explain any website, link, brand clone, email, message, or QR scan report—or attach a suspicious screenshot. Questions in Urdu or Roman Urdu are welcome and always answered in clear English.',
       provider: 'system',
     },
   ]);
@@ -141,7 +141,7 @@ export default function AssistantPage() {
             <Bot className="w-6 h-6 text-cyan-400 shrink-0" /> AI Security Assistant
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            Attach screenshots, product photos, QR codes, or documents. Untrusted inputs are sandboxed against prompt injection.
+            Attach website screenshots, email/message captures, or QR codes. Untrusted inputs are sandboxed against prompt injection.
           </p>
         </div>
         <select
@@ -204,19 +204,18 @@ export default function AssistantPage() {
 
       {showAttach && (
         <ProofPhotoUpload
-          title="Attach Screenshot, Product Photo, QR Code, or Document"
+          title="Attach Website Screenshot, Email/SMS Capture, or QR Image"
           files={evidenceFiles}
           onChange={setEvidenceFiles}
-          allowedCategories={['Advertisement screenshot', 'Product photo', 'QR code', 'Barcode', 'Supporting document']}
-          acceptExtraMime={['application/pdf', 'text/plain']}
+          allowedCategories={['Website screenshot', 'Checkout page', 'Brand logo / header', 'QR code image', 'Email / message capture']}
+          acceptExtraMime={['text/plain', 'message/rfc822']}
           maxFiles={3}
           enableOcr
           ocrText={ocrText}
           onOcrTextChange={setOcrText}
           enableCodeDecode
           onCodeDecoded={(res) => {
-            if (/^\d{8,14}$/.test(res.text)) setBarcode(res.text);
-            else setQrPayload(res.text);
+            setQrPayload(res.text);
           }}
         />
       )}

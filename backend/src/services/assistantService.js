@@ -7,9 +7,8 @@ function sanitizeUserQuery(text = '') {
   return String(text).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 2000);
 }
 
-function generateRuleBasedGuidance(question, scanContext, language = 'en') {
+function generateRuleBasedGuidance(question, scanContext) {
   const lower = question.toLowerCase();
-  const isUrdu = language === 'ur' || /[\u0600-\u06FF]/.test(question) || /\b(kya|kaise|scam|batao|bachain)\b/i.test(question);
 
   if (scanContext) {
     const { scan, result } = scanContext;
@@ -30,25 +29,21 @@ function generateRuleBasedGuidance(question, scanContext, language = 'en') {
   }
 
   if (/phishing|link|website|url|ssl|https/.test(lower)) {
-    return isUrdu
-      ? `**Phishing aur Mashkook Websites se Bachao:**\n- Sirf HTTPS (lock icon) dekh kar website ko mehfooz na samjhen; fraud websites bhi free SSL certificate istemal karti hain.\n- Domain spelling ghaur se check karen (maslan \`paypa1.com\` ya \`easypaisa-claim.xyz\`).\n- Kisi bhi mashkook link par apna password, PIN, ya OTP darj na karen.`
-      : `**How to Spot Phishing Websites & Links:**\n1. **HTTPS is not proof of safety:** Attackers routinely obtain free TLS certificates.\n2. **Check the exact domain:** Watch for lookalike spellings, extra hyphens, or unusual TLDs (\`.xyz\`, \`.top\`, \`.cfd\`).\n3. **Inspect urgency & forms:** Never enter passwords or OTPs on pages linked from unsolicited SMS or emails.`;
+    return `**How to Spot Phishing Websites & Links:**\n1. **HTTPS is not proof of safety:** Attackers routinely obtain free TLS certificates.\n2. **Check the exact domain:** Watch for lookalike spellings, extra hyphens, or unusual TLDs (\`.xyz\`, \`.top\`, \`.cfd\`).\n3. **Inspect urgency & forms:** Never enter passwords or OTPs on pages linked from unsolicited SMS or emails.`;
   }
 
   if (/otp|sms|whatsapp|lottery|prize|jeeto|bank/.test(lower)) {
-    return isUrdu
-      ? `**SMS / WhatsApp aur OTP Scam Guidance:**\n- Bank, Easypaisa, JazzCash, ya government idaray kabhi call ya SMS par aap ka OTP ya PIN nahi mangtay.\n- Agar aap ne ghalti se OTP ya bank details share kar di hain to foran apne bank ki official helpline par call kar ke card/account block karwayen.`
-      : `**SMS, WhatsApp & OTP Scam Protection:**\n1. Banks and digital wallets never request your OTP, PIN, or CVV over messages or calls.\n2. If you already shared credentials or sent money, contact your bank's official helpline immediately, change passwords, and revoke active sessions.`;
+    return `**SMS, WhatsApp & OTP Scam Protection:**\n1. Banks and digital wallets never request your OTP, PIN, or CVV over messages or calls.\n2. If you already shared credentials or sent money, contact your bank's official helpline immediately, change passwords, and revoke active sessions.`;
   }
 
-  if (/price|product|counterfeit|fake|discount|daraz|shopping/.test(lower)) {
-    return `**Online Shopping & Product Verification Tips:**\n- Discounts of 75%–90% below market average are major counterfeit or non-delivery red flags.\n- Verify return policies, business contact details, and avoid advance payments via personal wallets or crypto.\n- Compare prices across multiple retailers in our **Price Intelligence** module.`;
+  if (/store|ecommerce|checkout|fake|discount|shopping/.test(lower)) {
+    return `**Suspicious Online Store & Checkout Verification:**\n- Discounts of 75%–90% below market average on unverified websites are major non-delivery or phishing red flags.\n- Verify domain age, return policies, business contact details, and avoid advance transfers on unverified checkout links.\n- Run the store domain through our **AI Website Detector** before entering payment details.`;
   }
 
-  return `**AI Website Detector — Security Assistant (Rule-Based Mode)**\nI can help you:\n- Explain any scan result or risk score\n- Spot phishing links, lookalike domains, and fake e-commerce discounts\n- Analyze suspicious SMS, WhatsApp, or email messages (English, Urdu, Roman Urdu)\n- Guide you on immediate steps if you encountered a scam\n\n_Tip: Configure \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in backend environment variables to enable conversational LLM responses._`;
+  return `**AI Website Detector — Security Assistant (Rule-Based Mode)**\nI can help you:\n- Explain any website, link, domain, brand clone, or phishing scan result\n- Spot phishing links, lookalike domains, and suspicious online store checkouts\n- Analyze suspicious SMS, WhatsApp, or email messages (including Urdu and Roman Urdu inputs, answered in English)\n- Guide you on immediate steps if you encountered a scam\n\n_Tip: Configure \`GEMINI_API_KEY\` or \`OPENAI_API_KEY\` in backend environment variables to enable conversational LLM responses._`;
 }
 
-async function handleAssistantChat({ message, scanId = null, language = 'en', attachmentSummary = null }, userId) {
+async function handleAssistantChat({ message, scanId = null, attachmentSummary = null }, userId) {
   const cleanMessage = sanitizeUserQuery(message);
   if (PROMPT_INJECTION_REGEX.test(cleanMessage)) {
     return {
@@ -70,7 +65,8 @@ async function handleAssistantChat({ message, scanId = null, language = 'en', at
 
   const systemContext =
     'You are the AI Security Assistant for "AI Website Detector" (Tagline: Detect. Verify. Protect.). ' +
-    'Explain cybersecurity risks, phishing, fake discounts, and scan results accurately. Never fabricate scan data or reveal secrets. Support English, Urdu, and Roman Urdu.';
+    'Always reply strictly in clear, professional English (even if the user quotes Urdu or Roman Urdu text). ' +
+    'Explain website security risks, phishing links, lookalike domains, fake store checkouts, and scan results accurately without fabricating data or revealing secrets.';
 
   const contextBlocks = [];
   if (scanContext) {
@@ -101,7 +97,7 @@ async function handleAssistantChat({ message, scanId = null, language = 'en', at
     };
   }
 
-  let fallbackReply = generateRuleBasedGuidance(cleanMessage, scanContext, language);
+  let fallbackReply = generateRuleBasedGuidance(cleanMessage, scanContext);
   if (attachmentSummary) {
     const parts = ['### Attached Evidence Summary'];
     if (attachmentSummary.files?.length) {

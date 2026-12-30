@@ -73,6 +73,7 @@ export default function DashboardOverviewPage() {
   const statCards = [
     { label: 'Total Scans', value: totals.totalScans, icon: Activity, color: 'text-blue-400' },
     { label: 'Low-Risk Scans', value: totals.lowRiskScans, icon: ShieldCheck, color: 'text-emerald-400' },
+    { label: 'Moderate Risk', value: totals.moderateRiskScans ?? 0, icon: AlertTriangle, color: 'text-yellow-400' },
     { label: 'Suspicious Scans', value: totals.suspiciousScans, icon: AlertTriangle, color: 'text-amber-400' },
     { label: 'High-Risk Scans', value: totals.highRiskScans, icon: ShieldAlert, color: 'text-red-400' },
     { label: 'Inconclusive', value: totals.inconclusiveScans, icon: HelpCircle, color: 'text-slate-400' },
@@ -109,7 +110,7 @@ export default function DashboardOverviewPage() {
       </div>
 
       {/* Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
         {statCards.map((c) => {
           const Icon = c.icon;
           return (

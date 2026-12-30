@@ -44,7 +44,7 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
       <ProofPhotoUpload
         files={[]}
         onChange={onChange}
-        allowedCategories={['Product photo', 'Serial number label']}
+        allowedCategories={['Website screenshot', 'Checkout page']}
         maxSizeMb={1}
         enableOcr
         ocrText="Initial Label"
@@ -71,7 +71,7 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     const goodImg = new File(['pngbytes'], 'proof.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [goodImg] } });
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.calls[0][0][0].category).toBe('Product photo');
+    expect(onChange.mock.calls[0][0][0].category).toBe('Website screenshot');
 
     // Editable OCR text area
     const ocrBox = screen.getByPlaceholderText(/Run 'Extract OCR'/i);
@@ -79,18 +79,18 @@ describe('Evidence-Based Frontend Components & Scanner Pages', () => {
     expect(onOcrChange).toHaveBeenCalledWith('Corrected Brand: Sony');
   });
 
-  it('QrScannerPage displays live camera trigger, evidence upload, and brand/product context inputs', () => {
+  it('QrScannerPage displays live camera trigger, QR image upload, and expected brand input', () => {
     renderWithProviders(<QrScannerPage />);
     expect(screen.getByRole('button', { name: /Live Camera QR Scan/i })).toBeInTheDocument();
-    expect(screen.getByText(/Upload QR Image, Photograph, or Paste Screenshot/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Nike, Samsung, Apple/i)).toBeInTheDocument();
+    expect(screen.getByText(/Upload QR Image or Paste Screenshot/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/PayPal, Google, JazzCash, HBL/i)).toBeInTheDocument();
   });
 
-  it('UniversalScannerPage accepts QR, text/URL, and proof photo evidence together', () => {
+  it('UniversalScannerPage accepts QR, website/link/email/message text, and screenshot evidence together', () => {
     renderWithProviders(<UniversalScannerPage />);
-    expect(screen.getByPlaceholderText(/Paste URL, shortened link, phone number, email/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Paste website URL, shortened link, sender email/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Live QR Camera/i })).toBeInTheDocument();
-    expect(screen.getByText(/Attach Proof Photos, Screenshots, QR Codes, or Documents \(Optional\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Attach Website Screenshots, Brand Logos, or QR Images \(Optional\)/i)).toBeInTheDocument();
   });
 
   it('ScanResultPanel renders QR, Manufacturer, OCR, and Photographic Evidence cards accurately', () => {

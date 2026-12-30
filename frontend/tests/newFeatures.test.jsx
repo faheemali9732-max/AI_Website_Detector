@@ -25,6 +25,7 @@ describe('Approved New Capabilities & IP Geo-Location Frontend Modules', () => {
     renderWithProviders(<WebsiteMonitoringPage />);
     expect(screen.getByText(/Automatic Website Monitoring/i)).toBeInTheDocument();
     expect(screen.getByText(/Explicit Consent Required/i)).toBeInTheDocument();
+    expect(screen.getByText(/Vercel Hobby cron executes once per day/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enable Website Monitoring/i })).toBeInTheDocument();
   });
 
@@ -43,11 +44,28 @@ describe('Approved New Capabilities & IP Geo-Location Frontend Modules', () => {
         result={{
           overallRiskScore: 52,
           riskCategory: 'Suspicious',
+          confidence: 0.952,
           riskFactors: [],
           limitations: [],
           recommendedActions: [],
+          providerStatuses: { virustotal: 'not_found' },
           rawDetails: {
             domain: 'short.example',
+            mlMaliciousProbability: 0.048,
+            verdictSummary: {
+              verdict: 'Suspicious Website',
+              scoreExplanation: 'Score 52/100 reflects credential harvesting and cloned assets.',
+              potentialHarms: 'Risk of credential theft.',
+              conclusion: 'Avoid entering credentials on this page.',
+            },
+            websiteProfile: {
+              websiteCategory: { value: 'Login Portal / Web App', status: 'Probable' },
+              apparentPurpose: { status: 'Probable', summary: 'Appears to mimic a login portal.' },
+              cmsOrBuilder: { status: 'Not Detected', detected: [] },
+              frontendTech: { status: 'Confirmed', detected: ['React'] },
+              backendIndicators: { status: 'Unable to Verify', detected: [] },
+              cdnAndHosting: { status: 'Probable', detected: ['Cloudflare'] },
+            },
             redirectChain: [
               { from: 'https://short.example/go', status: 302, to: 'https://landing.example/login' },
             ],
@@ -77,6 +95,11 @@ describe('Approved New Capabilities & IP Geo-Location Frontend Modules', () => {
       />
     );
 
+    expect(screen.getByText(/Model Certainty: 95\.2%/i)).toBeInTheDocument();
+    expect(screen.getByText(/ML Threat Prob: 4\.8%/i)).toBeInTheDocument();
+    expect(screen.getByText(/Plain-English Security Verdict & Conclusion/i)).toBeInTheDocument();
+    expect(screen.getByText(/Website Purpose & Public Technology Profile/i)).toBeInTheDocument();
+    expect(screen.getByText(/virustotal: not listed/i)).toBeInTheDocument();
     expect(screen.getByText(/Web Infrastructure, Redirects & Historical Intelligence/i)).toBeInTheDocument();
     expect(screen.getByText(/Visual Clone & Layout Similarity/i)).toBeInTheDocument();
     expect(screen.getByText(/Strong Visual Clone Indicator/i)).toBeInTheDocument();

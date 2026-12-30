@@ -17,15 +17,13 @@ import { computeFileSha256Hex, extractTextWithOcr } from '../../utils/ocrProcess
 import { decodeBarcodeOrQrFromImage } from '../../utils/codeDecoder';
 
 const DEFAULT_CATEGORIES = [
-  'Brand logo',
-  'Packaging photo',
-  'QR code',
-  'Authenticity label',
-  'Serial number label',
-  'Purchase receipt',
-  'Price tag',
-  'Advertisement screenshot',
-  'Supporting document',
+  'Website screenshot',
+  'Checkout page',
+  'Brand logo / header',
+  'QR code image',
+  'Email / message capture',
+  'Domain / WHOIS record',
+  'Supporting evidence',
 ];
 
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
@@ -68,7 +66,7 @@ export default function ProofPhotoUpload({
   onChange,
   allowedCategories = DEFAULT_CATEGORIES,
   maxFiles = 5,
-  maxSizeMb = 10,
+  maxSizeMb = 4,
   acceptExtraMime = [],
   enableOcr = true,
   ocrText = '',

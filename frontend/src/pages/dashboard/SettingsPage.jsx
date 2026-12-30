@@ -7,14 +7,14 @@ import { Settings, User, KeyRound, Laptop, Download, Trash2 } from 'lucide-react
 import apiClient, { extractErrorMessage } from '../../services/apiClient';
 import { setUserProfile, logoutUser } from '../../redux/slices/authSlice';
 import { setTheme } from '../../redux/slices/themeSlice';
-import { saveUserSettings, setLanguageLocal } from '../../redux/slices/settingsSlice';
+import { saveUserSettings } from '../../redux/slices/settingsSlice';
 
 export default function SettingsPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { user } = useSelector((s) => s.auth);
   const { mode } = useSelector((s) => s.theme);
-  const { language, currency, privacy } = useSelector((s) => s.settings);
+  const { privacy } = useSelector((s) => s.settings);
 
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [middleName, setMiddleName] = useState(user?.middleName || '');
@@ -118,7 +118,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Preferences */}
-      <div className="surface-card p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="surface-card p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label className="block text-xs font-medium mb-1">Theme</label>
           <select
@@ -135,32 +135,15 @@ export default function SettingsPage() {
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Language</label>
-          <select
-            value={language}
-            onChange={(e) => {
-              dispatch(setLanguageLocal(e.target.value));
-              dispatch(saveUserSettings({ language: e.target.value }));
-            }}
-            className="w-full px-3 py-2 rounded-xl border text-sm"
-            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+          <label className="block text-xs font-medium mb-1">Application Language</label>
+          <div
+            className="w-full px-3 py-2 rounded-xl border text-sm font-medium"
+            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
           >
-            <option value="en">English (EN)</option>
-            <option value="ur">Urdu (UR)</option>
-          </select>
+            English (EN) — Standardized Platform Language
+          </div>
         </div>
-        <div>
-          <label className="block text-xs font-medium mb-1">Default Currency</label>
-          <select
-            value={currency}
-            onChange={(e) => dispatch(saveUserSettings({ currency: e.target.value }))}
-            className="w-full px-3 py-2 rounded-xl border text-sm"
-            style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-          >
-            {['USD', 'PKR', 'EUR', 'GBP'].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </div>
-        <div className="sm:col-span-3 pt-2 border-t flex flex-wrap gap-6" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="sm:col-span-2 pt-2 border-t flex flex-wrap gap-6" style={{ borderColor: 'var(--border-subtle)' }}>
           <label className="flex items-center gap-2 text-xs cursor-pointer">
             <input
               type="checkbox"
@@ -173,7 +156,7 @@ export default function SettingsPage() {
                 )
               }
             />
-            <span>Allow External Gemini AI Evidence Explanations &amp; Product Intelligence (sanitized inputs)</span>
+            <span>Allow External Gemini AI Security Explanations (sanitized inputs, English responses)</span>
           </label>
           <label className="flex items-center gap-2 text-xs cursor-pointer">
             <input

@@ -1,25 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
   Sparkles,
   Globe,
   Link2,
-  ShoppingCart,
-  Phone,
   Mail,
   MessageSquareWarning,
   QrCode,
-  FileSearch,
-  Share2,
-  Briefcase,
-  Coins,
   CreditCard,
   Server,
-  DatabaseZap,
   Bot,
   Flag,
   Bookmark,
@@ -36,21 +28,16 @@ import {
   X,
   Sun,
   Moon,
-  Languages,
   PanelLeftClose,
   PanelLeftOpen,
-  MessageCircleWarning,
-  FileCheck2,
   Award,
   Monitor,
-  StarHalf,
   MapPin,
   Activity,
 } from 'lucide-react';
 import BrandLogo from '../components/common/BrandLogo';
 import { logoutUser } from '../redux/slices/authSlice';
 import { toggleTheme, toggleSidebar } from '../redux/slices/themeSlice';
-import { setLanguageLocal } from '../redux/slices/settingsSlice';
 import { fetchNotifications, pushNotification } from '../redux/slices/notificationSlice';
 import { connectSocket, disconnectSocket } from '../services/socketClient';
 
@@ -66,47 +53,25 @@ const NAV_CATEGORIES = [
   },
   {
     id: 'web',
-    title: 'Web & Domains',
+    title: 'Website & Domain Security',
     items: [
       { to: '/dashboard/website', label: 'Website Detector', icon: Globe },
       { to: '/dashboard/link', label: 'Link Detector', icon: Link2 },
       { to: '/dashboard/domain', label: 'Domain Intelligence', icon: Server },
       { to: '/dashboard/geolocation', label: 'IP & Geo-Location', icon: MapPin },
       { to: '/dashboard/monitoring', label: 'Website Monitoring', icon: Activity },
-      { to: '/dashboard/brand', label: 'Brand Impersonation', icon: Award },
+      { to: '/dashboard/brand', label: 'Brand & Clone Protection', icon: Award },
       { to: '/dashboard/screenshot', label: 'Screenshot Analysis', icon: Monitor },
-      { to: '/dashboard/payment', label: 'Payment Safety', icon: CreditCard },
-    ],
-  },
-  {
-    id: 'commerce',
-    title: 'Shopping & Reviews',
-    items: [
-      { to: '/dashboard/shopping', label: 'Shopping Scam Detector', icon: ShoppingCart },
-      { to: '/dashboard/reviews', label: 'Fake Review Detector', icon: StarHalf },
     ],
   },
   {
     id: 'comms',
-    title: 'Messages & Identity',
+    title: 'Phishing, Payment & QR',
     items: [
-      { to: '/dashboard/phone', label: 'Phone Number Checker', icon: Phone },
       { to: '/dashboard/email', label: 'Email Scanner', icon: Mail },
       { to: '/dashboard/message', label: 'SMS & WhatsApp Scanner', icon: MessageSquareWarning },
-      { to: '/dashboard/conversation', label: 'Conversation Analyzer', icon: MessageCircleWarning },
-      { to: '/dashboard/breach', label: 'Data Breach Checker', icon: DatabaseZap },
-    ],
-  },
-  {
-    id: 'media',
-    title: 'QR, Files & Fraud',
-    items: [
+      { to: '/dashboard/payment', label: 'Payment Safety', icon: CreditCard },
       { to: '/dashboard/qr', label: 'QR Code Scanner', icon: QrCode },
-      { to: '/dashboard/file', label: 'File Scanner', icon: FileSearch },
-      { to: '/dashboard/document', label: 'Document Fraud', icon: FileCheck2 },
-      { to: '/dashboard/social', label: 'Social Media Scanner', icon: Share2 },
-      { to: '/dashboard/job', label: 'Job Scam Detector', icon: Briefcase },
-      { to: '/dashboard/investment', label: 'Investment Scam Detector', icon: Coins },
     ],
   },
   {
@@ -127,12 +92,10 @@ const NAV_CATEGORIES = [
 export default function DashboardLayout() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { i18n } = useTranslation();
 
   const { user } = useSelector((s) => s.auth);
   const { mode, sidebarCollapsed } = useSelector((s) => s.theme);
   const { unreadCount } = useSelector((s) => s.notifications);
-  const { language } = useSelector((s) => s.settings);
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(
@@ -141,9 +104,7 @@ export default function DashboardLayout() {
   const [openGroups, setOpenGroups] = useState({
     core: true,
     web: true,
-    commerce: true,
-    comms: false,
-    media: false,
+    comms: true,
     workspace: true,
   });
 
@@ -208,12 +169,6 @@ export default function DashboardLayout() {
     await dispatch(logoutUser());
     toast.success('Signed out safely');
     navigate('/login');
-  };
-
-  const handleToggleLanguage = () => {
-    const next = language === 'en' ? 'ur' : 'en';
-    dispatch(setLanguageLocal(next));
-    i18n.changeLanguage(next);
   };
 
   const isAdminOrMod = user?.role === 'admin' || user?.role === 'moderator';
@@ -367,17 +322,6 @@ export default function DashboardLayout() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={handleToggleLanguage}
-              className="px-2.5 py-2 lg:py-1.5 min-h-[38px] lg:min-h-0 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-slate-800/40 cursor-pointer"
-              style={{ borderColor: 'var(--border-subtle)' }}
-              title="Switch Language (English / Urdu)"
-            >
-              <Languages className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="uppercase">{language}</span>
-            </button>
-
             <button
               type="button"
               onClick={() => dispatch(toggleTheme())}

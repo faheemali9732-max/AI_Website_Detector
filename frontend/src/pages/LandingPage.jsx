@@ -24,7 +24,7 @@ const CAPABILITIES = [
   {
     icon: ShoppingBag,
     title: 'Website Monitoring & Geo-Location',
-    desc: 'Schedule consent-based website monitoring, resolve server IPv4/IPv6 geolocation and CDNs, inspect visual clones, and audit shopping scams.',
+    desc: 'Schedule consent-based website monitoring, resolve server IPv4/IPv6 geolocation and CDNs, inspect visual clones, and audit suspicious store checkouts.',
   },
   {
     icon: MessageSquareWarning,
@@ -33,8 +33,8 @@ const CAPABILITIES = [
   },
   {
     icon: QrCode,
-    title: 'QR, File & Media Forensics',
-    desc: 'Decode QR destinations safely, verify file magic bytes & SHA-256 hashes, and inspect image EXIF & ELA anomalies.',
+    title: 'QR URL & Screenshot Forensics',
+    desc: 'Safely decode QR URLs without auto-opening them, compare brand clone layouts, and inspect website screenshots via OCR and image forensics.',
   },
   {
     icon: TrendingUp,

@@ -49,16 +49,31 @@ async function checkVirusTotalUrl(url, userId = null) {
     provider: 'virustotal',
     endpoint: `https://www.virustotal.com/api/v3/urls/${urlId}`,
     headers: { 'x-apikey': apiKey },
+    treat404AsNotFound: true,
     cacheKey: `vt:url:${urlId}`,
     userId,
   });
 
+  if (res.status === 'not_found') {
+    return {
+      ...res,
+      data: {
+        knownRecord: false,
+        malicious: 0,
+        suspicious: 0,
+        harmless: 0,
+        undetected: 0,
+        note: 'URL has no prior analysis record in VirusTotal (HTTP 404).',
+      },
+    };
+  }
   if (res.status !== 'ok') return res;
   const stats = res.data?.data?.attributes?.last_analysis_stats || null;
   return {
     ...res,
     data: stats
       ? {
+          knownRecord: true,
           malicious: stats.malicious || 0,
           suspicious: stats.suspicious || 0,
           harmless: stats.harmless || 0,
@@ -78,16 +93,30 @@ async function checkVirusTotalFileHash(sha256Hash, userId = null) {
     provider: 'virustotal_file',
     endpoint: `https://www.virustotal.com/api/v3/files/${sha256Hash}`,
     headers: { 'x-apikey': apiKey },
+    treat404AsNotFound: true,
     cacheKey: `vt:file:${sha256Hash}`,
     userId,
   });
 
+  if (res.status === 'not_found') {
+    return {
+      ...res,
+      data: {
+        knownRecord: false,
+        malicious: 0,
+        suspicious: 0,
+        harmless: 0,
+        undetected: 0,
+      },
+    };
+  }
   if (res.status !== 'ok') return res;
   const stats = res.data?.data?.attributes?.last_analysis_stats || null;
   return {
     ...res,
     data: stats
       ? {
+          knownRecord: true,
           malicious: stats.malicious || 0,
           suspicious: stats.suspicious || 0,
           harmless: stats.harmless || 0,

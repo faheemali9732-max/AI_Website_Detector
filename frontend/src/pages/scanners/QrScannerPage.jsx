@@ -14,8 +14,6 @@ export default function QrScannerPage() {
 
   const [decodedPayload, setDecodedPayload] = useState('');
   const [claimedBrand, setClaimedBrand] = useState('');
-  const [claimedProductId, setClaimedProductId] = useState('');
-  const [productContext, setProductContext] = useState(false);
   const [evidenceFiles, setEvidenceFiles] = useState([]);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [stageNote, setStageNote] = useState('');
@@ -35,15 +33,11 @@ export default function QrScannerPage() {
       setStageNote('Analyzing QR safety & domain/manufacturer evidence...');
       const activeFiles = filesOverride || evidenceFiles;
       const autoBrand = claimedBrand.trim();
-      const autoProdId = claimedProductId.trim();
-      const autoProdCtx = productContext;
       let scanAct;
       if (activeFiles.length > 0) {
         const fd = new FormData();
         fd.append('decodedPayload', cleaned);
         if (autoBrand) fd.append('claimedBrand', autoBrand);
-        if (autoProdId) fd.append('claimedProductId', autoProdId);
-        fd.append('productContext', String(autoProdCtx));
         fd.append('evidenceCategories', JSON.stringify(activeFiles.map((x) => x.category)));
         activeFiles.forEach((x) => fd.append('evidenceFiles', x.file));
         scanAct = await dispatch(executeScan({ endpoint: '/scans/qr', payload: fd, isFormData: true }));
@@ -54,8 +48,6 @@ export default function QrScannerPage() {
             payload: {
               decodedPayload: cleaned,
               claimedBrand: autoBrand || undefined,
-              claimedProductId: autoProdId || undefined,
-              productContext: autoProdCtx,
             },
           })
         );
@@ -66,7 +58,7 @@ export default function QrScannerPage() {
         status: executeScan.fulfilled.match(scanAct) ? '200 OK (QR analyzed)' : (scanAct.payload || 'QR scan error'),
       };
     },
-    [claimedBrand, claimedProductId, dispatch, evidenceFiles, productContext]
+    [claimedBrand, dispatch, evidenceFiles]
   );
 
   const handleEvidenceChange = async (nextFiles) => {
@@ -119,11 +111,11 @@ export default function QrScannerPage() {
         )}
 
         <ProofPhotoUpload
-          title="Upload QR Image, Photograph, or Paste Screenshot (Ctrl+V)"
-          subtitle="Automatically decodes QR content, runs safety/manufacturer checks, and attaches supporting packaging photos."
+          title="Upload QR Image or Paste Screenshot (Ctrl+V)"
+          subtitle="Automatically extracts QR URLs and runs safe destination, phishing, and domain reputation checks."
           files={evidenceFiles}
           onChange={handleEvidenceChange}
-          allowedCategories={['QR code', 'Packaging photo', 'Product photo', 'Authenticity label']}
+          allowedCategories={['QR code image', 'Website screenshot', 'Checkout page']}
           enableOcr={false}
           enableCodeDecode
           autoDecodeOnUpload
@@ -135,46 +127,28 @@ export default function QrScannerPage() {
 
         <form onSubmit={handleAnalyze} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium mb-1">Decoded QR Destination / Content Preview (Never Auto-Opened)</label>
+            <label className="block text-xs font-medium mb-1">Decoded QR Destination / URL Preview (Never Auto-Opened)</label>
             <input
               type="text"
               value={decodedPayload}
               onChange={(e) => setDecodedPayload(e.target.value)}
-              placeholder="Decoded QR URL, GS1 Digital Link, payment URI, product identifier, or plain text..."
+              placeholder="Decoded QR URL, payment URI, or destination link..."
               className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono"
               style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">Claimed Brand / Manufacturer (Optional)</label>
-              <input
-                type="text"
-                value={claimedBrand}
-                onChange={(e) => setClaimedBrand(e.target.value)}
-                placeholder="Nike, Samsung, Apple..."
-                className="w-full px-3 py-2 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">Product ID / Serial for Clone Check (Optional)</label>
-              <input
-                type="text"
-                value={claimedProductId}
-                onChange={(e) => setClaimedProductId(e.target.value)}
-                placeholder="Serial or model ID"
-                className="w-full px-3 py-2 rounded-xl border text-sm"
-                style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Expected Official Brand / Domain (Optional)</label>
+            <input
+              type="text"
+              value={claimedBrand}
+              onChange={(e) => setClaimedBrand(e.target.value)}
+              placeholder="PayPal, Google, JazzCash, HBL..."
+              className="w-full px-3 py-2 rounded-xl border text-sm"
+              style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
+            />
           </div>
-
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input type="checkbox" checked={productContext} onChange={(e) => setProductContext(e.target.checked)} />
-            <span>Evaluate as a physical product authentication QR (checks official domain match &amp; token reuse)</span>
-          </label>
 
           <button
             type="submit"

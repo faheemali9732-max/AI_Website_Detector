@@ -17,18 +17,16 @@ export const saveUserSettings = createAsyncThunk('settings/save', async (patch, 
 const settingsSlice = createSlice({
   name: 'settings',
   initialState: {
-    language: canUseStorage ? window.localStorage.getItem('awd_lang') || 'en' : 'en',
+    language: 'en',
     currency: 'USD',
     notifications: {
       emailAlerts: true,
       realTimeAlerts: true,
       highRiskAlerts: true,
-      priceDropAlerts: true,
       securityAnnouncements: true,
     },
     privacy: {
       saveScanHistory: true,
-      allowExternalFileLookupWithConsent: false,
       allowExternalAiAnalysis: true,
     },
     saving: false,
@@ -36,16 +34,14 @@ const settingsSlice = createSlice({
   reducers: {
     hydrateSettings(state, action) {
       if (!action.payload) return;
-      Object.assign(state, action.payload);
-      if (action.payload.language) {
-        i18n.changeLanguage(action.payload.language);
-        if (canUseStorage) window.localStorage.setItem('awd_lang', action.payload.language);
-      }
+      Object.assign(state, action.payload, { language: 'en' });
+      i18n.changeLanguage('en');
+      if (canUseStorage) window.localStorage.setItem('awd_lang', 'en');
     },
-    setLanguageLocal(state, action) {
-      state.language = action.payload;
-      i18n.changeLanguage(action.payload);
-      if (canUseStorage) window.localStorage.setItem('awd_lang', action.payload);
+    setLanguageLocal(state) {
+      state.language = 'en';
+      i18n.changeLanguage('en');
+      if (canUseStorage) window.localStorage.setItem('awd_lang', 'en');
     },
   },
   extraReducers: (builder) => {
@@ -55,7 +51,7 @@ const settingsSlice = createSlice({
       })
       .addCase(saveUserSettings.fulfilled, (state, action) => {
         state.saving = false;
-        Object.assign(state, action.payload);
+        Object.assign(state, action.payload, { language: 'en' });
       })
       .addCase(saveUserSettings.rejected, (state) => {
         state.saving = false;

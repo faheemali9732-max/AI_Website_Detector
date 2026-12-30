@@ -45,10 +45,9 @@ router.get('/notifications', platformController.getNotifications);
 router.patch('/notifications/:id/read', platformController.markNotificationRead);
 router.patch('/notifications/read-all', platformController.markAllNotificationsRead);
 
-// Community & Phone Reporting
+// Community Reporting
 router.get('/community/reports', platformController.getCommunityReports);
 router.post('/community/reports', platformController.createCommunityReport);
-router.post('/community/phone-reports', platformController.reportPhoneNumber);
 
 // Threat Intel, Assistant, Feedback
 router.get('/threat-intel', platformController.getThreatIntelFeed);

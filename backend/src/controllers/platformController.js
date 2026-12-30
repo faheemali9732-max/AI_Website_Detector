@@ -38,8 +38,6 @@ async function getDashboardStats(req, res, next) {
     const [
       totalScans,
       categoryCounts,
-      productChecks,
-      priceComparisons,
       recentScans,
       latestNotifications,
       weeklyRaw,
@@ -48,8 +46,6 @@ async function getDashboardStats(req, res, next) {
     ] = await Promise.all([
       Scan.countDocuments({ userId }),
       Scan.aggregate([{ $match: { userId } }, { $group: { _id: '$riskCategory', count: { $sum: 1 } } }]),
-      Scan.countDocuments({ userId, scanType: 'product' }),
-      Scan.countDocuments({ userId, scanType: 'price' }),
       Scan.find({ userId }).sort({ createdAt: -1 }).limit(8).lean(),
       Notification.find({ userId }).sort({ createdAt: -1 }).limit(6).lean(),
       Scan.aggregate([
@@ -114,8 +110,6 @@ async function getDashboardStats(req, res, next) {
           inconclusiveScans: dist.Inconclusive,
           webAndLinkScans,
           qrAndBrandScans,
-          productChecks,
-          priceComparisons,
           watchlistCount,
         },
         threatDistribution: Object.entries(dist).map(([name, value]) => ({ name, value })),
@@ -184,7 +178,7 @@ async function getSettings(req, res, next) {
   try {
     const settings = await UserSettings.findOneAndUpdate(
       { userId: req.user._id },
-      { $setOnInsert: { userId: req.user._id } },
+      { $set: { language: 'en' }, $setOnInsert: { userId: req.user._id } },
       { upsert: true, new: true }
     );
     return sendSuccess(res, { message: 'Settings retrieved.', data: { settings } });
@@ -195,10 +189,9 @@ async function getSettings(req, res, next) {
 
 async function updateSettings(req, res, next) {
   try {
-    const { theme, language, currency, notifications, privacy } = req.body;
-    const update = {};
+    const { theme, currency, notifications, privacy } = req.body;
+    const update = { language: 'en' };
     if (theme && ['dark', 'light'].includes(theme)) update.theme = theme;
-    if (language && ['en', 'ur'].includes(language)) update.language = language;
     if (currency && ['PKR', 'USD', 'EUR', 'GBP'].includes(currency)) update.currency = currency;
     if (notifications && typeof notifications === 'object') update.notifications = notifications;
     if (privacy && typeof privacy === 'object') update.privacy = privacy;

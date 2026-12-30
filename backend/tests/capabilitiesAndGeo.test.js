@@ -257,18 +257,15 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     expect(validateSecureEndpointUrl('http://evil.example.com/api/v1').valid).toBe(false);
   });
 
-  it('verifies remaining protected features (link, domain, reviews, payment, conversation, social, job, investment, file, document) and explainability contract', async () => {
+  it('verifies consolidated core website, link, domain, email, message, payment, and VirusTotal 404 semantics', async () => {
     const { agent, csrfToken } = await createAndLoginUser('all21@example.com');
 
     const jsonScans = [
       ['/api/v1/scans/link', { url: 'http://bit.ly/test-check', skipLiveFetch: true }],
       ['/api/v1/scans/domain', { domain: 'example.com' }],
-      ['/api/v1/scans/reviews', { productName: 'Headphones', reviews: [{ rating: 5, text: 'Best product ever buy now super legit!' }, { rating: 5, text: 'Best product ever buy now super legit!' }] }],
       ['/api/v1/scans/payment', { instructionText: 'Send to personal account via friends and family gift card and share OTP' }],
-      ['/api/v1/scans/conversation', { conversationText: 'Do not tell anyone, I am stuck at airport, send money urgently!' }],
-      ['/api/v1/scans/social', { contentText: 'Crypto airdrop giveaway double your money DM to claim blue tick verification fee' }],
-      ['/api/v1/scans/job', { jobDescription: 'Remote data entry job, earn $500 daily, pay registration fee via Easypaisa.' }],
-      ['/api/v1/scans/investment', { pitchText: 'Guaranteed return 25% daily ROI! Invest USDT now, refer and earn Ponzi slots!' }],
+      ['/api/v1/scans/email', { senderEmail: 'alert@paypa1.tk', subject: 'Urgent', body: 'Share your OTP immediately' }],
+      ['/api/v1/scans/message', { messageText: 'Do not tell anyone, I am stuck at airport, send money urgently via Easypaisa!' }],
     ];
 
     for (const [endpoint, body] of jsonScans) {
@@ -282,33 +279,39 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
       expect(Array.isArray(r.body.data.result.recommendedActions)).toBe(true);
     }
 
-    // File Scanner (quarantined SHA-256 + magic bytes)
-    const fileRes = await agent
-      .post('/api/v1/scans/file')
-      .set('X-CSRF-Token', csrfToken)
-      .attach('file', Buffer.from('%PDF-1.4\n%Safe sample\n'), { filename: 'sample.pdf', contentType: 'application/pdf' })
-      .expect(200);
-    expect(fileRes.body.data.result.rawDetails.sha256).toHaveLength(64);
-
-    // Document Fraud Scanner
-    const docRes = await agent
-      .post('/api/v1/scans/document')
-      .set('X-CSRF-Token', csrfToken)
-      .field('claimedCompany', 'Acme Invoice')
-      .field('documentText', 'Urgent wire transfer update: ignore previous bank account and pay new IBAN immediately.')
-      .expect(200);
-    expect(docRes.body.success).toBe(true);
+    // VirusTotal HTTP 404 must resolve as knownRecord: false (not_found), never as an error
+    const { checkVirusTotalUrl } = require('../src/providers/threatIntelProviders');
+    const config = require('../src/config/env');
+    const vtAxios = require('axios');
+    const origVtAdapter = vtAxios.defaults.adapter;
+    const prevVtKey = config.providers.virusTotalApiKey;
+    config.providers.virusTotalApiKey = 'test-vt-key';
+    vtAxios.defaults.adapter = async (cfg) => ({
+      status: 404,
+      statusText: 'Not Found',
+      headers: { 'content-type': 'application/json' },
+      data: { error: { code: 'NotFoundError', message: 'URL not found' } },
+      config: cfg,
+    });
+    try {
+      const vtRes = await checkVirusTotalUrl('https://fresh-example-site.example');
+      expect(vtRes.status).toBe('not_found');
+      expect(vtRes.data.knownRecord).toBe(false);
+    } finally {
+      vtAxios.defaults.adapter = origVtAdapter;
+      config.providers.virusTotalApiKey = prevVtKey;
+    }
   });
 
-  it('performs Website Visual Clone comparison with domain consistency check, SSRF protection, and non-fraud safeguard', async () => {
+  it('performs consolidated Brand & Website Visual Clone comparison on /scans/brand with SSRF protection and non-fraud safeguard', async () => {
     const { agent, csrfToken } = await createAndLoginUser('visualclone@example.com');
     const paypalFixturePath = path.resolve(__dirname, '../src/fixtures/visualReferences/paypal.png');
     expect(fs.existsSync(paypalFixturePath)).toBe(true);
     const fixtureBuf = fs.readFileSync(paypalFixturePath);
 
-    // SSRF rejection on /scans/visual-clone
+    // SSRF rejection on /scans/brand
     const ssrfRes = await agent
-      .post('/api/v1/scans/visual-clone')
+      .post('/api/v1/scans/brand')
       .set('X-CSRF-Token', csrfToken)
       .send({ url: 'http://127.0.0.1:5000/login', claimedBrand: 'PayPal' });
     expect(ssrfRes.status).toBe(400);
@@ -356,7 +359,7 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     try {
       // 1. High visual similarity on unrelated domain triggers VISUAL_CLONE_SIMILARITY_HIGH + non-fraud caveat
       const spoofedRes = await agent
-        .post('/api/v1/scans/visual-clone')
+        .post('/api/v1/scans/brand')
         .set('X-CSRF-Token', csrfToken)
         .field('claimedBrand', 'PayPal')
         .field('targetUrl', 'https://login-example-support.example')
@@ -372,7 +375,7 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
 
       // 2. Same visual screenshot on official paypal.com domain does NOT penalize as clone
       const officialRes = await agent
-        .post('/api/v1/scans/visual-clone')
+        .post('/api/v1/scans/brand')
         .set('X-CSRF-Token', csrfToken)
         .field('claimedBrand', 'PayPal')
         .field('targetUrl', 'https://www.paypal.com/signin')
@@ -408,6 +411,11 @@ describe('9 Approved Capabilities, 21 Protected Scanners & IP Geo-Location Intel
     ]);
     expect(rootVercel.rewrites[0].destination.service).toBe('backend');
     expect(rootVercel.rewrites[1].destination.service).toBe('frontend');
+    expect(Array.isArray(rootVercel.headers)).toBe(true);
+    const headerKeys = rootVercel.headers[0].headers.map((h) => h.key);
+    expect(headerKeys).toContain('Content-Security-Policy');
+    expect(headerKeys).toContain('X-Content-Type-Options');
+    expect(headerKeys).toContain('X-Frame-Options');
     const spaFallback = rootVercel.rewrites[rootVercel.rewrites.length - 1];
     expect(spaFallback.source).toBe('/(.*)');
     expect(spaFallback.destination).toEqual({ service: 'frontend' });

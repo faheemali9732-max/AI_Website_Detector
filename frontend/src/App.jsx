@@ -18,7 +18,6 @@ const DashboardOverviewPage = lazy(() => import('./pages/dashboard/DashboardOver
 const UniversalScannerPage = lazy(() => import('./pages/scanners/UniversalScannerPage'));
 const ConfigScannerPage = lazy(() => import('./pages/scanners/ConfigScannerPage'));
 const QrScannerPage = lazy(() => import('./pages/scanners/QrScannerPage'));
-const MediaFileScannerPage = lazy(() => import('./pages/scanners/MediaFileScannerPage'));
 const GeoLocationPage = lazy(() => import('./pages/scanners/GeoLocationPage'));
 const WebsiteMonitoringPage = lazy(() => import('./pages/dashboard/WebsiteMonitoringPage'));
 const AssistantPage = lazy(() => import('./pages/scanners/AssistantPage'));
@@ -78,19 +77,9 @@ export default function App() {
             <Route path="brand" element={<ConfigScannerPage scannerKey="brand" />} />
             <Route path="screenshot" element={<ConfigScannerPage scannerKey="screenshot" />} />
             <Route path="payment" element={<ConfigScannerPage scannerKey="payment" />} />
-            <Route path="shopping" element={<ConfigScannerPage scannerKey="shopping" />} />
-            <Route path="reviews" element={<ConfigScannerPage scannerKey="reviews" />} />
-            <Route path="phone" element={<ConfigScannerPage scannerKey="phone" />} />
             <Route path="email" element={<ConfigScannerPage scannerKey="email" />} />
             <Route path="message" element={<ConfigScannerPage scannerKey="message" />} />
-            <Route path="conversation" element={<ConfigScannerPage scannerKey="conversation" />} />
-            <Route path="breach" element={<ConfigScannerPage scannerKey="breach" />} />
             <Route path="qr" element={<QrScannerPage />} />
-            <Route path="file" element={<MediaFileScannerPage mode="file" />} />
-            <Route path="document" element={<MediaFileScannerPage mode="document" />} />
-            <Route path="social" element={<ConfigScannerPage scannerKey="social" />} />
-            <Route path="job" element={<ConfigScannerPage scannerKey="job" />} />
-            <Route path="investment" element={<ConfigScannerPage scannerKey="investment" />} />
             <Route path="assistant" element={<AssistantPage />} />
             <Route path="community" element={<CommunityReportsPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />

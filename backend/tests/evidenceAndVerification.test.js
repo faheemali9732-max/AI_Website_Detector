@@ -105,21 +105,19 @@ describe('Evidence-Based Scanners, QR Intelligence & Security Tests', () => {
     expect(scamQrRes.body.data.result.riskFactors.some((f) => f.code === 'REPORTED_FRAUDULENT_QR')).toBe(true);
   });
 
-  it('supports multipart proof photo upload on physical brand scans without requiring URL and cleans temp files', async () => {
+  it('supports multipart screenshot upload on consolidated brand clone scans without requiring URL and cleans temp files', async () => {
     const { agent, csrfToken } = await createAndLoginUser('brand-photo@example.com');
 
     const brandRes = await agent
       .post('/api/v1/scans/brand')
       .set('X-CSRF-Token', csrfToken)
-      .field('mode', 'physical')
-      .field('brandName', 'Sony')
-      .field('productName', 'WH-1000XM5')
-      .field('ocrText', 'Sony WH-1000XM5 Official Packaging')
-      .field('evidenceCategories', JSON.stringify(['Packaging photo']))
-      .attach('evidenceFiles', ONE_PX_PNG, { filename: 'packaging.png', contentType: 'image/png' })
+      .field('brandName', 'PayPal')
+      .field('targetDomainOrUrl', 'https://paypa1-support.example')
+      .field('evidenceCategories', JSON.stringify(['Website screenshot']))
+      .attach('evidenceFiles', ONE_PX_PNG, { filename: 'clone-shot.png', contentType: 'image/png' })
       .expect(200);
 
-    expect(brandRes.body.data.result.manufacturerVerification.officialDomains).toContain('sony.com');
+    expect(brandRes.body.data.result.riskFactors.some((f) => f.code === 'BRAND_IMPERSONATION')).toBe(true);
     expect(brandRes.body.data.result.evidenceMetadata.length).toBe(1);
 
     const remainingFiles = fs.existsSync(QUARANTINE_DIR) ? fs.readdirSync(QUARANTINE_DIR) : [];
@@ -242,6 +240,7 @@ describe('Evidence-Based Scanners, QR Intelligence & Security Tests', () => {
       .expect(200);
 
     const exportUser = await userAgent.get('/api/v1/users/export').expect(200);
+    expect(exportUser.body.data.settings.language).toBe('en');
     expect(exportUser.body.data.settings.currency).toBe('PKR');
 
     // Admin listUsers must include computed fullName virtual & moderate reports cleanly

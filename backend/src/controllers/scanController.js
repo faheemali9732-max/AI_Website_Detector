@@ -9,33 +9,20 @@ const {
 } = require('../models');
 const fs = require('fs');
 const { sha256 } = require('../security/cryptoUtils');
-const { cleanupUploadedFile, cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
+const { cleanupUploadedFiles } = require('../middleware/uploadMiddleware');
 const { emitToUser } = require('../sockets/socketManager');
 const { analyzeWebsite } = require('../services/websiteIntelService');
 const { analyzeLink } = require('../services/linkScannerService');
 const {
-  analyzeShoppingScam,
-  analyzeFakeReviews,
-} = require('../services/shoppingIntelService');
-const {
-  analyzePhoneNumber,
   analyzeEmailSecurity,
   analyzeSmsWhatsapp,
-  analyzeConversation,
 } = require('../services/communicationsIntelService');
 const {
-  analyzeSocialScam,
-  analyzeJobScam,
-  analyzeInvestmentScam,
   analyzePaymentSafety,
   analyzeBrandImpersonation,
-  analyzeDocumentFraud,
-  analyzeDataBreach,
-  analyzeQuarantinedFile,
 } = require('../services/specializedScannersService');
 const { processEvidenceFiles, parseStructuredEntitiesFromText, parseEmlContent } = require('../services/evidenceProcessingService');
 const { analyzeQrEvidence } = require('../services/qrEvidenceService');
-const { verifyPhysicalBrandAndProduct } = require('../services/brandPhysicalService');
 const { generateGeminiScanInsight } = require('../services/aiEnrichmentService');
 const { inspectWebsiteHistory } = require('../services/historicalIntelService');
 const { lookupWebsiteGeoLocation } = require('../services/geoLocationService');
@@ -188,23 +175,13 @@ function detectUniversalInputType(input = '') {
   const trimmed = raw.trim();
   if (/^https?:\/\//i.test(trimmed) || (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed) && !trimmed.includes('@'))) {
     if (/(bit\.ly|tinyurl\.com|t\.co|goo\.gl|rb\.gy|is\.gd)/i.test(trimmed)) return { detectedType: 'link', confidence: 0.92 };
-    if (/(\/product|\/dp\/|\/item\/|daraz\.pk|amazon\.|ebay\.|aliexpress\.)/i.test(trimmed)) return { detectedType: 'shopping', confidence: 0.85 };
-    return { detectedType: 'website', confidence: 0.9 };
+    return { detectedType: 'website', confidence: 0.92 };
   }
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return { detectedType: 'breach', confidence: 0.9 };
-  if (/^\+?\d[\d\s-]{6,16}\d$/.test(trimmed)) {
-    return { detectedType: 'phone', confidence: 0.88 };
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return { detectedType: 'email', confidence: 0.85 };
+  if (/(otp|lottery|jeeto|inaam|account block|urgent|easypaisa|jazzcash|click link|او\s*ٹی\s*پی|اکاؤنٹ)/i.test(trimmed)) {
+    return { detectedType: 'message', confidence: 0.88 };
   }
-  if (/(otp|lottery|jeeto|inaam|account block|urgent|easypaisa|jazzcash|click link)/i.test(trimmed)) {
-    return { detectedType: 'message', confidence: 0.86 };
-  }
-  if (/(guaranteed return|daily roi|crypto|invest|ponzi)/i.test(trimmed)) {
-    return { detectedType: 'investment', confidence: 0.82 };
-  }
-  if (/(registration fee|salary|hiring|interview|job offer)/i.test(trimmed)) {
-    return { detectedType: 'job', confidence: 0.82 };
-  }
-  return { detectedType: 'message', confidence: 0.6 };
+  return { detectedType: 'message', confidence: 0.65 };
 }
 
 async function universalScan(req, res, next) {
@@ -219,7 +196,7 @@ async function universalScan(req, res, next) {
     } = req.body;
     const effectiveInput = String(input || qrPayload || ocrText || (files[0]?.originalname || '')).trim();
     if (!effectiveInput && !files.length) {
-      throw new AppError('Input, file, screenshot, or QR code is required for Universal AI Scanner.', 400, 'VALIDATION_ERROR');
+      throw new AppError('Input, website URL, screenshot, or QR code is required for Universal AI Scanner.', 400, 'VALIDATION_ERROR');
     }
 
     const detection = preferredType ? { detectedType: preferredType, confidence: 1 } : detectUniversalInputType(ocrText || effectiveInput);
@@ -229,17 +206,16 @@ async function universalScan(req, res, next) {
     if (qrPayload || (preferredType === 'qr' && effectiveInput)) {
       const qrInput = qrPayload || effectiveInput;
       report = await analyzeQrEvidence(
-        { decodedPayload: qrInput, productContext: Boolean(req.body.claimedBrand) },
+        { decodedPayload: qrInput },
         req.user._id
       );
       report.qrVerification = report.rawDetails;
     } else if (preferredType === 'payment') {
       report = await analyzePaymentSafety({ paymentUrl: /^https?:\/\//i.test(effectiveInput) ? effectiveInput : '', instructionText: ocrText || effectiveInput }, req.user._id);
-    } else if (preferredType === 'document') {
-      report = await analyzeDocumentFraud({ documentText: [input, ocrText].filter(Boolean).join('\n') }, files[0] || null);
     } else if (preferredType === 'brand') {
-      report = await verifyPhysicalBrandAndProduct({ brandName: input, ocrText, evidenceCategories: parseEvidenceCategories(req.body.evidenceCategories) }, files, req.user._id);
-    } else if (preferredType === 'screenshot') {
+      const targetUrl = /^https?:\/\//i.test(effectiveInput) ? effectiveInput : '';
+      report = await analyzeBrandImpersonation({ brandName: req.body.claimedBrand || effectiveInput, targetDomainOrUrl: targetUrl }, req.user._id);
+    } else if (preferredType === 'screenshot' || (files.length && !input.trim() && !ocrText.trim())) {
       const parsed = parseStructuredEntitiesFromText(ocrText || effectiveInput);
       const factors = [];
       if (parsed.urls.length > 0) {
@@ -247,7 +223,7 @@ async function universalScan(req, res, next) {
           const linkRep = await analyzeLink(parsed.urls[0], req.user._id);
           factors.push(...linkRep.riskFactors);
         } catch {
-          // ignore
+          // ignore invalid or private URLs extracted from OCR
         }
       }
       if (/\b(password|verify account|otp|suspended|login|sign in|urgent payment|won a prize)\b/i.test(`${input} ${ocrText}`)) {
@@ -260,43 +236,47 @@ async function universalScan(req, res, next) {
           source: 'screenshot_ocr_analyzer',
         });
       }
+      let visualComparison = null;
+      const imageFiles = files.filter((f) => (f.mimetype || '').startsWith('image/') && f.path);
+      if (imageFiles.length >= 1) {
+        const suspectBuf = await fs.promises.readFile(imageFiles[0].path);
+        const refBuf = imageFiles.length >= 2 ? await fs.promises.readFile(imageFiles[1].path) : null;
+        const visualRep = await analyzeVisualClone({
+          suspectBuffer: suspectBuf,
+          referenceBuffer: refBuf,
+          claimedBrand: req.body.claimedBrand || parsed.brandsDetected?.[0] || '',
+          targetUrl: parsed.urls?.[0] || '',
+          userId: req.user._id,
+        });
+        visualComparison = visualRep.rawDetails?.visualComparison || null;
+        if (visualRep.riskFactors?.length) factors.push(...visualRep.riskFactors);
+      }
       report = buildExplainableReport({
         factors,
         inconclusive: factors.length === 0 && !files.length && !ocrText.trim(),
-        detectionMethods: ['screenshot_ocr_analysis', ...(files.length ? ['cv_image_forensics'] : [])],
-        dataSources: ['local_screenshot_analyzer'],
-        rawDetails: { visibleUrls: parsed.urls, brandsDetected: parsed.brandsDetected, pricesDetected: parsed.prices },
+        detectionMethods: ['screenshot_ocr_analysis', ...(files.length ? ['cv_image_forensics'] : []), ...(visualComparison?.available ? ['cv_visual_clone_comparison'] : [])],
+        dataSources: ['local_screenshot_analyzer', ...(visualComparison?.available ? ['python_cv_engine'] : [])],
+        rawDetails: { visibleUrls: parsed.urls, brandsDetected: parsed.brandsDetected, visualComparison },
       });
-    } else if (files.length && !input.trim() && !ocrText.trim() && (preferredType === 'file' || !preferredType)) {
-      report = await analyzeQuarantinedFile(files[0], {}, req.user._id);
     } else if (type === 'website' || type === 'domain') {
       report = await analyzeWebsite(effectiveInput, req.user._id);
-    } else if (type === 'shopping') {
-      report = await analyzeShoppingScam({ storeUrl: /^https?:\/\//i.test(effectiveInput) ? effectiveInput : '', storeName: effectiveInput }, req.user._id);
     } else if (type === 'link') {
       report = await analyzeLink(effectiveInput, req.user._id);
-    } else if (type === 'phone') {
-      report = await analyzePhoneNumber({ phoneNumber: effectiveInput });
-    } else if (type === 'breach') {
-      report = await analyzeDataBreach({ email: effectiveInput }, req.user._id);
-    } else if (type === 'investment') {
-      report = await analyzeInvestmentScam({ pitchText: effectiveInput }, req.user._id);
-    } else if (type === 'job') {
-      report = await analyzeJobScam({ jobDescription: effectiveInput }, req.user._id);
+    } else if (type === 'email') {
+      report = await analyzeEmailSecurity({ senderEmail: effectiveInput, body: ocrText || effectiveInput });
     } else {
       report = await analyzeSmsWhatsapp({ messageText: effectiveInput, channel: 'universal' });
     }
 
     report = await attachEvidenceToReport(report, req, req.user._id);
 
-    const isSensitiveDoc = type === 'document';
     const rawConsent = req.body.externalAiConsent;
     const effectiveAiConsent =
       rawConsent === 'true' || rawConsent === true
         ? true
         : rawConsent === 'false' || rawConsent === false
           ? false
-          : !isSensitiveDoc;
+          : true;
 
     const { scan, result } = await persistScanResult(req.user._id, {
       scanType: 'universal',
@@ -324,10 +304,21 @@ async function universalScan(req, res, next) {
 async function scanWebsite(req, res, next) {
   try {
     const start = Date.now();
-    const { url } = req.body;
+    const {
+      url,
+      storeName = '',
+      paymentMethodsText = '',
+      returnPolicyText = '',
+      discountClaimPercent = null,
+    } = req.body;
     if (!url) throw new AppError('Website URL is required.', 400, 'VALIDATION_ERROR');
 
-    const report = await analyzeWebsite(url, req.user._id);
+    const report = await analyzeWebsite(url, req.user._id, {
+      storeName,
+      paymentMethodsText,
+      returnPolicyText,
+      discountClaimPercent: coerceNumberOrNull(discountClaimPercent),
+    });
     const { scan, result } = await persistScanResult(req.user._id, {
       scanType: 'website',
       target: url,
@@ -442,43 +433,61 @@ function createEvidenceCapableHandler(scanType, analyzerFn, extractTarget) {
   };
 }
 
-const scanShopping = createEvidenceCapableHandler(
-  'shopping',
-  async (b, uid) => {
-    const payload = {
-      ...b,
-      discountClaimPercent: coerceNumberOrNull(b.discountClaimPercent),
-      listedPrice: coerceNumberOrNull(b.listedPrice),
-    };
-    return analyzeShoppingScam(payload, uid);
-  },
-  (b, files) => b.storeUrl || b.storeName || files[0]?.originalname || 'Shopping Store'
-);
+const scanDomain = createEvidenceCapableHandler('domain', (b, uid) => analyzeWebsite(b.domain || b.url, uid), (b) => b.domain || b.url);
 
-const scanReviews = createEvidenceCapableHandler(
-  'reviews',
-  async (b) => {
-    let reviews = b.reviews;
-    if (typeof reviews === 'string') {
-      try {
-        reviews = JSON.parse(reviews);
-      } catch {
-        reviews = [];
-      }
-    }
-    if ((!Array.isArray(reviews) || !reviews.length) && b.ocrText) {
-      reviews = b.ocrText
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => l.length > 5)
-        .map((text) => ({ rating: 5, text }));
-    }
-    return analyzeFakeReviews({ ...b, reviews: reviews || [] });
-  },
-  (b, files) => b.productName || files[0]?.originalname || 'Review Batch Analysis'
-);
+const scanBrand = createEvidenceCapableHandler(
+  'brand',
+  async (b, uid, files) => {
+    const targetUrl = b.targetDomainOrUrl || b.targetUrl || b.url || '';
+    const claimedBrand = b.brandName || b.claimedBrand || '';
+    const captureTargetScreenshot = b.captureTargetScreenshot === true || b.captureTargetScreenshot === 'true';
+    const imageFiles = (files || []).filter((f) => (f.mimetype || '').startsWith('image/') && f.path);
 
-const scanPhone = createEvidenceCapableHandler('phone', analyzePhoneNumber, (b) => b.phoneNumber || 'Phone Number');
+    let report;
+    if (targetUrl && !captureTargetScreenshot) {
+      report = await analyzeBrandImpersonation({ ...b, brandName: claimedBrand, targetDomainOrUrl: targetUrl }, uid);
+    } else if (!targetUrl && !imageFiles.length && !captureTargetScreenshot) {
+      report = await analyzeBrandImpersonation({ ...b, brandName: claimedBrand, targetDomainOrUrl: '' }, uid);
+    } else {
+      report = buildExplainableReport({
+        factors: [],
+        inconclusive: true,
+        detectionMethods: ['brand_impersonation_analysis'],
+        dataSources: ['local_brand_detector'],
+      });
+    }
+
+    if (imageFiles.length >= 1 || captureTargetScreenshot) {
+      const suspectBuf = imageFiles[0] ? await fs.promises.readFile(imageFiles[0].path) : null;
+      const refBuf = imageFiles[1] ? await fs.promises.readFile(imageFiles[1].path) : null;
+      const visualRep = await analyzeVisualClone({
+        suspectBuffer: suspectBuf,
+        referenceBuffer: refBuf,
+        claimedBrand,
+        targetUrl,
+        captureTargetScreenshot,
+        userId: uid,
+      });
+
+      const mergedFactors = [...(report.riskFactors || []), ...(visualRep.riskFactors || [])];
+      const hasEvidence = !report.inconclusive || !visualRep.inconclusive;
+      report = buildExplainableReport({
+        factors: mergedFactors,
+        inconclusive: !hasEvidence,
+        detectionMethods: Array.from(new Set([...(report.detectionMethods || []), ...(visualRep.detectionMethods || [])])),
+        dataSources: Array.from(new Set([...(report.dataSources || []), ...(visualRep.dataSources || [])])),
+        limitations: [...(report.limitations || []), ...(visualRep.limitations || [])],
+        rawDetails: {
+          ...(report.rawDetails || {}),
+          ...(visualRep.rawDetails || {}),
+        },
+      });
+    }
+
+    return report;
+  },
+  (b, files) => b.targetDomainOrUrl || b.targetUrl || b.url || b.brandName || b.claimedBrand || files[0]?.originalname || 'Brand & Visual Clone Inspection'
+);
 
 const scanEmail = createEvidenceCapableHandler(
   'email',
@@ -506,26 +515,8 @@ const scanEmail = createEvidenceCapableHandler(
 
 const scanMessage = createEvidenceCapableHandler(
   'message',
-  (b) => analyzeSmsWhatsapp({ ...b, messageText: b.messageText || b.ocrText || '' }),
-  (b, files) => (b.messageText || b.ocrText || files[0]?.originalname || 'Message Scan').slice(0, 120)
-);
-
-const scanSocial = createEvidenceCapableHandler(
-  'social',
-  (b, uid) => analyzeSocialScam({ ...b, contentText: b.contentText || b.ocrText || '' }, uid),
-  (b, files) => b.profileOrPostUrl || (b.contentText || b.ocrText || files[0]?.originalname || '').slice(0, 120)
-);
-
-const scanJob = createEvidenceCapableHandler(
-  'job',
-  (b, uid) => analyzeJobScam({ ...b, jobDescription: [b.jobDescription, b.companyName, b.jobTitle, b.ocrText].filter(Boolean).join('\n') }, uid),
-  (b, files) => b.companyWebsite || b.companyName || (b.jobDescription || b.ocrText || files[0]?.originalname || '').slice(0, 120)
-);
-
-const scanInvestment = createEvidenceCapableHandler(
-  'investment',
-  (b, uid) => analyzeInvestmentScam({ ...b, pitchText: [b.pitchText, b.platformName, b.promisedReturns, b.ocrText].filter(Boolean).join('\n') }, uid),
-  (b, files) => b.platformUrl || b.platformName || (b.pitchText || b.ocrText || files[0]?.originalname || '').slice(0, 120)
+  (b) => analyzeSmsWhatsapp({ ...b, messageText: [b.messageText, b.conversationText, b.ocrText].filter(Boolean).join('\n') }),
+  (b, files) => (b.messageText || b.conversationText || b.ocrText || files[0]?.originalname || 'Message Scan').slice(0, 120)
 );
 
 const scanPayment = createEvidenceCapableHandler(
@@ -537,26 +528,6 @@ const scanPayment = createEvidenceCapableHandler(
     return analyzePaymentSafety({ ...b, instructionText: [b.instructionText, b.ocrText].filter(Boolean).join('\n') }, uid);
   },
   (b, files) => b.paymentUrl || b.qrPayload || (b.instructionText || b.ocrText || files[0]?.originalname || '').slice(0, 120)
-);
-
-const scanDomain = createEvidenceCapableHandler('domain', (b, uid) => analyzeWebsite(b.domain || b.url, uid), (b) => b.domain || b.url);
-const scanBreach = createEvidenceCapableHandler('breach', analyzeDataBreach, (b) => b.email);
-const scanConversation = createEvidenceCapableHandler('conversation', analyzeConversation, (b) => (b.conversationText || '').slice(0, 120));
-
-const scanBrand = createEvidenceCapableHandler(
-  'brand',
-  async (b, uid, files) => {
-    const mode = b.mode || (b.targetDomainOrUrl && !files.length && !b.productName && !b.qrPayload ? 'website' : 'physical');
-    if (mode === 'website' && b.targetDomainOrUrl) {
-      return analyzeBrandImpersonation(b, uid);
-    }
-    return verifyPhysicalBrandAndProduct(
-      { ...b, evidenceCategories: parseEvidenceCategories(b.evidenceCategories) },
-      files,
-      uid
-    );
-  },
-  (b, files) => b.targetDomainOrUrl || `${b.brandName || ''} ${b.productName || ''}`.trim() || files[0]?.originalname || 'Brand Verification'
 );
 
 const scanScreenshot = createEvidenceCapableHandler(
@@ -637,52 +608,6 @@ const scanScreenshot = createEvidenceCapableHandler(
   (b, files) => b.url || files[0]?.originalname || `Screenshot (${b.screenshotContext || 'upload'})`
 );
 
-async function scanVisualClone(req, res, next) {
-  const files = getRequestFiles(req);
-  try {
-    const start = Date.now();
-    const targetUrl = req.body?.targetUrl || req.body?.url || '';
-    const claimedBrand = req.body?.claimedBrand || '';
-    const captureTargetScreenshot = req.body?.captureTargetScreenshot === true || req.body?.captureTargetScreenshot === 'true';
-
-    const imageFiles = files.filter((f) => (f.mimetype || '').startsWith('image/') && f.path);
-    const suspectBuf = imageFiles[0] ? await fs.promises.readFile(imageFiles[0].path) : null;
-    const refBuf = imageFiles[1] ? await fs.promises.readFile(imageFiles[1].path) : null;
-
-    if (!suspectBuf && !targetUrl) {
-      throw new AppError('Upload a screenshot image or provide a website URL for visual clone inspection.', 400, 'VALIDATION_ERROR');
-    }
-
-    let report = await analyzeVisualClone({
-      suspectBuffer: suspectBuf,
-      referenceBuffer: refBuf,
-      claimedBrand,
-      targetUrl,
-      captureTargetScreenshot,
-      userId: req.user._id,
-    });
-    report = await attachEvidenceToReport(report, req, req.user._id);
-
-    const { scan, result } = await persistScanResult(req.user._id, {
-      scanType: 'screenshot',
-      target: targetUrl || imageFiles[0]?.originalname || 'Visual Clone Analysis',
-      normalizedTarget: targetUrl || imageFiles[0]?.originalname || '',
-      durationMs: Date.now() - start,
-      report,
-    });
-
-    await cleanupUploadedFiles(files);
-    return sendSuccess(res, {
-      message: 'Website visual clone similarity analysis completed.',
-      data: { scan, result },
-    });
-  } catch (err) {
-    return next(err);
-  } finally {
-    await cleanupUploadedFiles(files);
-  }
-}
-
 async function scanQr(req, res, next) {
   const files = getRequestFiles(req);
   try {
@@ -709,50 +634,6 @@ async function scanQr(req, res, next) {
     });
     await cleanupUploadedFiles(files);
     return sendSuccess(res, { message: 'QR security scan completed.', data: { scan, result } });
-  } catch (err) {
-    return next(err);
-  } finally {
-    await cleanupUploadedFiles(files);
-  }
-}
-
-async function scanFile(req, res, next) {
-  try {
-    if (!req.file) throw new AppError('A file must be uploaded for scanning.', 400, 'VALIDATION_ERROR');
-    const start = Date.now();
-    const externalConsent = req.body.externalLookupConsent === 'true' || req.body.externalLookupConsent === true;
-    const report = await analyzeQuarantinedFile(req.file, { externalLookupConsent: externalConsent }, req.user._id);
-    const { scan, result } = await persistScanResult(req.user._id, {
-      scanType: 'file',
-      target: req.file.originalname,
-      normalizedTarget: report.rawDetails.sha256,
-      durationMs: Date.now() - start,
-      report,
-    });
-    await cleanupUploadedFile(req.file?.path);
-    return sendSuccess(res, { message: 'File security scan completed.', data: { scan, result } });
-  } catch (err) {
-    return next(err);
-  } finally {
-    await cleanupUploadedFile(req.file?.path);
-  }
-}
-
-async function scanDocument(req, res, next) {
-  const files = getRequestFiles(req);
-  try {
-    const start = Date.now();
-    const docText = [req.body.documentText, req.body.ocrText].filter(Boolean).join('\n');
-    let report = await analyzeDocumentFraud({ ...req.body, documentText: docText }, files[0] || null);
-    report = await attachEvidenceToReport(report, req, req.user._id);
-    const { scan, result } = await persistScanResult(req.user._id, {
-      scanType: 'document',
-      target: files[0]?.originalname || req.body.claimedCompany || 'Document Fraud Check',
-      durationMs: Date.now() - start,
-      report,
-    });
-    await cleanupUploadedFiles(files);
-    return sendSuccess(res, { message: 'Document analysis completed.', data: { scan, result } });
   } catch (err) {
     return next(err);
   } finally {
@@ -986,24 +867,13 @@ module.exports = {
   universalScan,
   scanWebsite,
   scanLink,
-  scanShopping,
-  scanReviews,
-  scanPhone,
   scanEmail,
   scanMessage,
   scanQr,
-  scanFile,
-  scanSocial,
-  scanJob,
-  scanInvestment,
   scanPayment,
   scanDomain,
-  scanBreach,
-  scanConversation,
-  scanDocument,
   scanBrand,
   scanScreenshot,
-  scanVisualClone,
   scanWebsiteHistory,
   scanWebsiteGeoLocation,
   getScanHistory,

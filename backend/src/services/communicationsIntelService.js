@@ -93,28 +93,28 @@ const SCAM_MESSAGE_RULES = [
     title: 'OTP / Verification Code Solicitation',
     severity: 'critical',
     weight: 40,
-    regex: /\b(share|send|tell|give|confirm|bhejen|batayen|batao)\b.{0,30}\b(otp|pin|code|cvv|password)\b|\b(otp|pin)\s*(code)?\s*(share|send|required|bhejen)/i,
+    regex: /(?:\b(?:share|send|tell|give|confirm|bhejen|batayen|batao)\b.{0,30}\b(?:otp|pin|code|cvv|password)\b|\b(?:otp|pin)\s*(?:code)?\s*(?:share|send|required|bhejen)\b|(?:او\s*ٹی\s*پی|پن\s*کوڈ|تصدیقی\s*کوڈ|پاسورڈ|خفیہ\s*کوڈ).{0,35}(?:شیئر|بھیج|بتا|درج|فراہم)|(?:شیئر|بھیج|بتا).{0,25}(?:او\s*ٹی\s*پی|پن\s*کوڈ|تصدیقی\s*کوڈ|پاسورڈ))/i,
   },
   {
     code: 'PRIZE_LOTTERY_BAIT',
     title: 'Fake Prize / Lottery / Jeeto Bait',
     severity: 'high',
     weight: 32,
-    regex: /\b(congratulations|won a prize|lottery|jackpot|inaam|jeeto|lucky draw|benazir income|bisp|ehsaas program)\b|انعام|لاٹری|جیت/i,
+    regex: /(?:\b(?:congratulations|won a prize|lottery|jackpot|inaam|jeeto|lucky draw|benazir income|bisp|ehsaas program)\b|انعام|لاٹری|جیت|قرعہ\s*اندازی|بینظیر\s*انکم|احساس\s*پروگرام)/i,
   },
   {
     code: 'URGENCY_THREAT',
     title: 'Artificial Urgency or Account Suspension Threat',
     severity: 'high',
     weight: 26,
-    regex: /\b(account.{0,20}(suspend|block|close|freeze|band)|within 24 hours|urgent action|immediate verification|legal action|arrest warrant|اکاؤنٹ.{0,15}بلاک)\b/i,
+    regex: /(?:\b(?:account.{0,20}(?:suspend|block|close|freeze|band)|within 24 hours|urgent action|immediate verification|legal action|arrest warrant)\b|اکاؤنٹ.{0,20}(?:بند|بلاک|معطل)|(?:24|چوبیس)\s*گھنٹوں|فوری\s*(?:کارروائی|تصدیق)|قانونی\s*کارروائی)/i,
   },
   {
     code: 'ADVANCE_FEE_REQUEST',
     title: 'Advance Fee / Processing Payment Demand',
     severity: 'high',
     weight: 30,
-    regex: /\b(processing fee|registration fee|clearance fee|tax fee|send rs|transfer pkr|easypaisa|jazzcash|gift card|crypto deposit)\b/i,
+    regex: /(?:\b(?:processing fee|registration fee|clearance fee|tax fee|send rs|transfer pkr|easypaisa|jazzcash|gift card|crypto deposit)\b|(?:پروسیسنگ|رجسٹریشن|کلیئرنس|ٹیکس)\s*فیس|(?:رقم|پیسے|روپے).{0,20}(?:بھیجیں|منتقل|جمع))/i,
   },
   {
     code: 'PHISHING_URL_IN_TEXT',
@@ -128,35 +128,56 @@ const SCAM_MESSAGE_RULES = [
     title: 'Pakistan Digital Wallet Impersonation (JazzCash / Easypaisa / NayaPay / SadaPay)',
     severity: 'critical',
     weight: 36,
-    regex: /\b(jazzcash|easypaisa|nayapay|sadapay|zindigi)\b.{0,80}\b(mpin|otp|pin|block|verify|suspended|upgrade|biometric|raqam|bhejen|limit)\b/i,
+    regex: /(?:\b(?:jazzcash|easypaisa|nayapay|sadapay|zindigi)\b.{0,80}\b(?:mpin|otp|pin|block|verify|suspended|upgrade|biometric|raqam|bhejen|limit)\b|(?:جاز\s*کیش|ایزی\s*پیسہ|نیا\s*پے|سدا\s*پے|زندگی\s*ایپ).{0,90}(?:او\s*ٹی\s*پی|پن|بلاک|بند|تصدیق|معطل|اپ\s*گریڈ|بایومیٹرک|رقم|بھیج|حد))/i,
   },
   {
     code: 'PAKISTAN_BANK_IMPERSONATION',
     title: 'Pakistan Banking Verification / Biometric Block Scam',
     severity: 'critical',
     weight: 36,
-    regex: /\b(hbl|ubl|mcb|meezan bank|bank alfalah|allied bank|askari bank|state bank|sbp|raast)\b.{0,80}\b(biometric|cnic|otp|pin|verify|suspend|dormant|update|tax|tasdeeq)\b/i,
+    regex: /(?:\b(?:hbl|ubl|mcb|meezan bank|bank alfalah|allied bank|askari bank|state bank|sbp|raast)\b.{0,80}\b(?:biometric|cnic|otp|pin|verify|suspend|dormant|update|tax|tasdeeq)\b|(?:ایچ\s*بی\s*ایل|یو\s*بی\s*ایل|ایم\s*سی\s*بی|میزان\s*بینک|بینک\s*الفلاح|اسٹیٹ\s*بینک|راست).{0,90}(?:بایومیٹرک|شناختی\s*کارڈ|او\s*ٹی\s*پی|پن|تصدیق|بند|معطل|بلاک|ٹیکس))/i,
   },
   {
     code: 'PAKISTAN_GOVT_IMPERSONATION',
     title: 'Pakistan Government / Agency Impersonation Bait (NADRA / BISP / Ehsaas / FBR / FIA)',
     severity: 'high',
     weight: 32,
-    regex: /\b(nadra|bisp|ehsaas|benazir income|fbr|fia cyber|pta device|kamyab jawan|pm youth loan)\b.{0,80}\b(fee|charges|verify|approved|cash|25000|14000|imdad|tax|block|register|click)\b/i,
+    regex: /(?:\b(?:nadra|bisp|ehsaas|benazir income|fbr|fia cyber|pta device|kamyab jawan|pm youth loan)\b.{0,80}\b(?:fee|charges|verify|approved|cash|25000|14000|imdad|tax|block|register|click)\b|(?:نادرا|بے\s*نظیر\s*انکم|احساس|ایف\s*بی\s*آر|ایف\s*آئی\s*اے|پی\s*ٹی\s*اے).{0,90}(?:فیس|تصدیق|منظور|امداد|کیش|بلاک|رجسٹر|ٹیکس|25000|14000))/i,
   },
   {
     code: 'PAKISTAN_COURIER_CUSTOMS_SCAM',
     title: 'Pakistan Courier / Parcel / Customs Clearance Scam',
     severity: 'high',
     weight: 28,
-    regex: /\b(tcs|leopards|pakistan post|m&p|trax|customs pakistan|fbr customs)\b.{0,80}\b(parcel|customs|clearance|duty|fee|cod|address update|held)\b/i,
+    regex: /(?:\b(?:tcs|leopards|pakistan post|m&p|trax|customs pakistan|fbr customs)\b.{0,80}\b(?:parcel|customs|clearance|duty|fee|cod|address update|held)\b|(?:ٹی\s*سی\s*ایس|لیپرڈز|پاکستان\s*پوسٹ|کسٹمز).{0,90}(?:پارسل|کلیئرنس|فیس|ڈیوٹی|پتہ|رکا\s*ہوا))/i,
   },
   {
     code: 'PAKISTAN_SCAM_URDU_PATTERNS',
     title: 'Urdu / Roman Urdu Fraud & Urgency Patterns',
     severity: 'high',
     weight: 28,
-    regex: /\b(apka account|aap ka account|band ho jayega|biometric tasdeeq|imdad hasil|muft data|raqam bhejen|ghar baithe kamayen|sirf aj|fori tor par)\b|اکاؤنٹ بند|فوری تصدیق|بایومیٹرک|گھر بیٹھے کمائیں|انعام نکل/i,
+    regex: /(?:\b(?:apka account|aap ka account|band ho jayega|biometric tasdeeq|imdad hasil|muft data|raqam bhejen|ghar baithe kamayen|sirf aj|fori tor par)\b|اکاؤنٹ\s*(?:بند|بلاک)|بند\s*ہو\s*جائے\s*گا|بلاک\s*ہو\s*جائے\s*گا|فوری\s*تصدیق|بایومیٹرک|گھر\s*بیٹھے\s*کمائیں|انعام\s*نکل|امداد\s*حاصل|مفت\s*ڈیٹا|رقم\s*بھیجیں)/i,
+  },
+  {
+    code: 'SECRECY_ISOLATION',
+    title: 'Secrecy / Isolation Request',
+    severity: 'high',
+    weight: 22,
+    regex: /(?:\b(?:do not tell anyone|keep this secret|don't tell your family|between us only|kisi ko mat batana)\b|کسی\s*کو\s*مت\s*بتا|راز\s*رکھیں)/i,
+  },
+  {
+    code: 'ROMANCE_TRUST_EXPLOITATION',
+    title: 'Rapid Affection / Emergency Financial Appeal',
+    severity: 'high',
+    weight: 24,
+    regex: /(?:\b(?:stuck at airport|customs fee|hospital emergency|my love.{0,20}send money|military deployment.{0,20}transfer)\b|ایئرپورٹ\s*پر\s*پھنس|ہسپتال\s*ایمرجنسی)/i,
+  },
+  {
+    code: 'INTIMIDATION_EXTORTION',
+    title: 'Threatening / Extortion Language',
+    severity: 'critical',
+    weight: 34,
+    regex: /(?:\b(?:leak your photos|arrest warrant|police case|pay immediately or else|blackmail|warant|muqadma)\b|تصاویر\s*لیک|گرفتاری\s*وارنٹ|بلیک\s*میل|فوری\s*ادائیگی\s*ورنہ)/i,
   },
 ];
 
@@ -248,13 +269,16 @@ async function analyzeEmailSecurity(payload) {
     }
   }
 
+  const mlScamProb = typeof mlRes.data?.probability_scam === 'number' ? mlRes.data.probability_scam : null;
+  const mlCertainty = mlScamProb !== null ? Number(Math.max(mlScamProb, 1 - mlScamProb).toFixed(4)) : null;
+
   return buildExplainableReport({
     factors,
     inconclusive: !fullText.trim() && !rawHeaders.trim(),
     detectionMethods: ['email_header_inspection', 'multilingual_phishing_nlp', ...(mlRes.available ? ['ml_text_classification'] : [])],
     dataSources: ['local_email_analyzer', ...(mlRes.available ? ['python_ml_engine'] : [])],
     modelVersion,
-    confidence: mlRes.data?.probability_scam ?? null,
+    confidence: mlCertainty,
     limitations: !rawHeaders ? ['Full SMTP headers were not provided; SPF/DKIM/DMARC verification was skipped.'] : [],
     rawDetails: {
       senderEmail,
@@ -264,6 +288,8 @@ async function analyzeEmailSecurity(payload) {
       extractedUrls,
       highlightedWarnings,
       mlPrediction: mlRes.data || null,
+      mlScamProbability: mlScamProb,
+      mlCertainty,
     },
   });
 }
@@ -311,18 +337,38 @@ async function analyzeSmsWhatsapp({ messageText = '', channel = 'sms' }) {
       ? 'Roman Urdu'
       : 'English';
 
+  // Ensure credential/urgency combinations are never diluted across scripts when bilingual equivalents appear
+  if (
+    factors.some((f) => ['OTP_THEFT_REQUEST', 'PAKISTAN_WALLET_IMPERSONATION', 'PAKISTAN_BANK_IMPERSONATION'].includes(f.code)) &&
+    factors.some((f) => ['URGENCY_THREAT', 'PAKISTAN_SCAM_URDU_PATTERNS'].includes(f.code))
+  ) {
+    factors.push({
+      code: 'CREDENTIAL_URGENCY_COMBINATION',
+      title: 'Combined Credential Solicitation and Suspension Urgency',
+      severity: 'critical',
+      weight: 18,
+      evidence: 'Message pairs sensitive credential/OTP solicitation with account suspension or blocking urgency.',
+      source: 'multilingual_scam_nlp',
+    });
+  }
+
+  const mlScamProb = typeof mlRes.data?.probability_scam === 'number' ? mlRes.data.probability_scam : null;
+  const mlCertainty = mlScamProb !== null ? Number(Math.max(mlScamProb, 1 - mlScamProb).toFixed(4)) : null;
+
   return buildExplainableReport({
     factors,
-    detectionMethods: ['multilingual_scam_patterns', ...(mlRes.available ? ['ml_text_classification'] : [])],
+    detectionMethods: ['multilingual_scam_patterns', 'social_engineering_pattern_analysis', ...(mlRes.available ? ['ml_text_classification'] : [])],
     dataSources: ['local_message_analyzer', ...(mlRes.available ? ['python_ml_engine'] : [])],
     modelVersion,
-    confidence: mlRes.data?.probability_scam ?? null,
+    confidence: mlCertainty,
     rawDetails: {
       channel,
       detectedLanguage,
       extractedUrls,
       highlightedWarnings,
       mlPrediction: mlRes.data || null,
+      mlScamProbability: mlScamProb,
+      mlCertainty,
     },
   });
 }

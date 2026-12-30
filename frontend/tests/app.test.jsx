@@ -63,7 +63,7 @@ describe('AI Website Detector Frontend Suite', () => {
     expect(confirmInput).toHaveAttribute('type', 'text');
   });
 
-  it('dispatches Redux theme toggle action and renders explainable ScanResultPanel', () => {
+  it('dispatches Redux theme toggle action and renders explainable ScanResultPanel', async () => {
     const initial = store.getState().theme.mode;
     store.dispatch(toggleTheme());
     expect(store.getState().theme.mode).not.toBe(initial);
@@ -84,6 +84,13 @@ describe('AI Website Detector Frontend Suite', () => {
     );
     expect(screen.getAllByText(/15\/100/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/HTTPS Enabled/i)).toBeInTheDocument();
+
+    // English-only enforcement in settingsSlice and i18n
+    const i18n = (await import('../src/locales/i18n')).default;
+    const { setLanguageLocal } = await import('../src/redux/slices/settingsSlice');
+    store.dispatch(setLanguageLocal('ur'));
+    expect(store.getState().settings.language).toBe('en');
+    expect(i18n.language).toBe('en');
   });
 
   it('does not trigger redundant /auth/refresh for confirmed guest 401 on /auth/me, while still restoring authenticated sessions', async () => {

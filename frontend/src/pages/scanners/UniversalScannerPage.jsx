@@ -9,20 +9,14 @@ import BarcodeQrScannerModal from '../../components/evidence/BarcodeQrScannerMod
 
 const SCAN_OPTIONS = [
   { value: '', label: 'Auto-Detect Input Type (Recommended)' },
-  { value: 'qr', label: 'QR Code / GS1 Digital Link' },
-  { value: 'website', label: 'Website / Domain' },
+  { value: 'website', label: 'Website / Online Store URL' },
   { value: 'link', label: 'Shortened / Suspicious Link' },
-  { value: 'shopping', label: 'Shopping Scam Detector' },
-  { value: 'brand', label: 'Brand Logo / Impersonation Check' },
-  { value: 'screenshot', label: 'Screenshot Phishing / Ad Analysis' },
-  { value: 'document', label: 'Receipt / Invoice / Document' },
-  { value: 'payment', label: 'Payment QR / Transfer Safety' },
-  { value: 'phone', label: 'Phone Number' },
-  { value: 'breach', label: 'Email Data Breach' },
-  { value: 'message', label: 'SMS / WhatsApp / Scam Message' },
-  { value: 'job', label: 'Suspicious Job Offer' },
-  { value: 'investment', label: 'Investment Pitch / Crypto Ad' },
-  { value: 'file', label: 'Supported File Inspection' },
+  { value: 'qr', label: 'QR Code URL / Digital Link' },
+  { value: 'brand', label: 'Brand & Visual Clone Check' },
+  { value: 'screenshot', label: 'Website / Phishing Screenshot' },
+  { value: 'payment', label: 'Payment / Checkout Link Safety' },
+  { value: 'email', label: 'Email Phishing Inspection' },
+  { value: 'message', label: 'SMS / WhatsApp / Chat Phishing' },
 ];
 
 export default function UniversalScannerPage() {
@@ -78,7 +72,7 @@ export default function UniversalScannerPage() {
   const runScan = (e) => {
     if (e) e.preventDefault();
     if (!input.trim() && !qrPayload.trim() && !ocrText.trim() && evidenceFiles.length === 0) {
-      toast.error('Enter text/URL/phone/email or upload a photo, screenshot, QR code, or document.');
+      toast.error('Enter a website URL, link, email, or message—or upload a screenshot or QR code.');
       return;
     }
     dispatchUniversal();
@@ -108,17 +102,16 @@ export default function UniversalScannerPage() {
     if (entities.urls?.[0] && !qrPayload && !input) setInput(entities.urls[0]);
 
     const suggestions = [];
-    if (/invoice|receipt|subtotal|total/i.test(raw)) suggestions.push({ type: 'document', label: 'Receipt / Document' });
-    if (entities.brandsDetected?.length) suggestions.push({ type: 'brand', label: 'Brand / Logo Check' });
-    if (/\b(login|password|verify|otp|suspended)\b/i.test(raw)) suggestions.push({ type: 'screenshot', label: 'Screenshot Phishing' });
+    if (entities.brandsDetected?.length) suggestions.push({ type: 'brand', label: 'Brand & Visual Clone Check' });
+    if (/\b(login|password|verify|otp|suspended)\b/i.test(raw)) suggestions.push({ type: 'screenshot', label: 'Website / Phishing Screenshot' });
+    if (entities.urls?.length) suggestions.push({ type: 'website', label: 'Website Detector' });
     setSuggestedCategories(
       suggestions.length > 0
         ? suggestions
         : [
-            { type: 'screenshot', label: 'Screenshot' },
-            { type: 'document', label: 'Document' },
-            { type: 'brand', label: 'Brand Logo' },
-            { type: 'shopping', label: 'Shopping Scam' },
+            { type: 'screenshot', label: 'Website Screenshot' },
+            { type: 'brand', label: 'Brand Clone Check' },
+            { type: 'message', label: 'Scam Message OCR' },
           ]
     );
   };
@@ -150,7 +143,7 @@ export default function UniversalScannerPage() {
               Universal AI Scanner
             </h1>
             <p className="text-sm mt-1" style={{ color: 'var(--text-secondary)' }}>
-              Enter any URL, text, email, or phone number, OR scan/upload proof photos, screenshots, QR codes, or documents.
+              Enter any website URL, shortened link, email, or SMS/WhatsApp message, or scan/upload screenshots and QR codes.
             </p>
           </div>
           <div className="flex gap-2">
@@ -178,7 +171,7 @@ export default function UniversalScannerPage() {
             rows={3}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Paste URL, shortened link, phone number, email, SMS/WhatsApp message, or job/investment offer..."
+            placeholder="Paste website URL, shortened link, sender email, or suspicious SMS/WhatsApp message..."
             className="w-full p-4 rounded-xl border text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
             style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
           />
@@ -190,19 +183,19 @@ export default function UniversalScannerPage() {
           )}
 
           <ProofPhotoUpload
-            title="Attach Proof Photos, Screenshots, QR Codes, or Documents (Optional)"
+            title="Attach Website Screenshots, Brand Logos, or QR Images (Optional)"
             files={evidenceFiles}
             onChange={(nextFiles) => {
               setEvidenceFiles(nextFiles);
               if (nextFiles.length > 0 && !preferredType && !qrPayload) {
                 setSuggestedCategories([
-                  { type: 'screenshot', label: 'Screenshot' },
-                  { type: 'brand', label: 'Brand Logo' },
-                  { type: 'document', label: 'Receipt / Document' },
+                  { type: 'screenshot', label: 'Website Screenshot' },
+                  { type: 'brand', label: 'Brand Clone Check' },
+                  { type: 'qr', label: 'QR Code Image' },
                 ]);
               }
             }}
-            acceptExtraMime={['application/pdf', 'text/plain', 'message/rfc822']}
+            acceptExtraMime={['text/plain', 'message/rfc822']}
             enableOcr
             ocrText={ocrText}
             onOcrTextChange={setOcrText}

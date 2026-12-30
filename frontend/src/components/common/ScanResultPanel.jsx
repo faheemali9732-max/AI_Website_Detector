@@ -259,7 +259,12 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
             {result.modelVersion && <span className="font-mono px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">Model: {result.modelVersion}</span>}
             {result.confidence !== null && result.confidence !== undefined && (
               <span className="font-mono px-2 py-0.5 rounded bg-blue-500/15 text-blue-300">
-                Confidence: {(result.confidence * 100).toFixed(1)}%
+                Model Certainty: {(result.confidence * 100).toFixed(1)}%
+              </span>
+            )}
+            {typeof (result.rawDetails?.mlMaliciousProbability ?? result.rawDetails?.mlScamProbability) === 'number' && (
+              <span className="font-mono px-2 py-0.5 rounded bg-slate-500/15 text-slate-300">
+                ML Threat Prob: {((result.rawDetails?.mlMaliciousProbability ?? result.rawDetails?.mlScamProbability) * 100).toFixed(1)}%
               </span>
             )}
           </div>
@@ -397,6 +402,64 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
         </div>
       </div>
 
+      {/* Website Verdict & Public Technology Profile */}
+      {(result.rawDetails?.verdictSummary || result.rawDetails?.websiteProfile) && (
+        <div className="p-4 rounded-xl border space-y-4 text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+          {result.rawDetails?.verdictSummary && (
+            <div className="space-y-2 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-cyan-400 uppercase tracking-wider">Plain-English Security Verdict &amp; Conclusion</div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                  {result.rawDetails.verdictSummary.verdict}
+                </span>
+              </div>
+              <p style={{ color: 'var(--text-secondary)' }}>
+                <strong className="text-slate-200">What the Score Means:</strong> {result.rawDetails.verdictSummary.scoreExplanation}
+              </p>
+              <p style={{ color: 'var(--text-secondary)' }}>
+                <strong className="text-slate-200">Potential Risks / Harms:</strong> {result.rawDetails.verdictSummary.potentialHarms}
+              </p>
+              <p style={{ color: 'var(--text-secondary)' }}>
+                <strong className="text-slate-200">Conclusion:</strong> {result.rawDetails.verdictSummary.conclusion}
+              </p>
+            </div>
+          )}
+
+          {result.rawDetails?.websiteProfile && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-purple-400 uppercase tracking-wider">Website Purpose &amp; Public Technology Profile</div>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-purple-500/15 text-purple-300">
+                  {result.rawDetails.websiteProfile.websiteCategory?.value || 'Website'} ({result.rawDetails.websiteProfile.websiteCategory?.status || 'Probable'})
+                </span>
+              </div>
+              {result.rawDetails.websiteProfile.apparentPurpose && (
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  <strong className="text-slate-200">Apparent Purpose ({result.rawDetails.websiteProfile.apparentPurpose.status}):</strong>{' '}
+                  {result.rawDetails.websiteProfile.apparentPurpose.summary}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
+                {[
+                  ['CMS / Builder', result.rawDetails.websiteProfile.cmsOrBuilder],
+                  ['Frontend Tech', result.rawDetails.websiteProfile.frontendTech],
+                  ['Backend / Server', result.rawDetails.websiteProfile.backendIndicators],
+                  ['CDN / Hosting', result.rawDetails.websiteProfile.cdnAndHosting],
+                ].map(([title, item]) => (
+                  <div key={title} className="p-2.5 rounded-lg border space-y-1" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-midnight)' }}>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-secondary)' }}>{title}</span>
+                      <span className="text-[10px] font-mono text-cyan-300">{item?.status || 'Unable to Verify'}</span>
+                    </div>
+                    <div className="font-semibold text-slate-200">{item?.detected?.length ? item.detected.join(', ') : 'None publicly identified'}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Risk Factors */}
       <div>
         <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
@@ -457,10 +520,23 @@ export default function ScanResultPanel({ scan, result, onFavoriteToggled }) {
           </ul>
         </div>
 
-        <div className="p-4 rounded-xl border" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
-          <h5 className="text-xs font-bold uppercase tracking-wider text-amber-400 mb-2 flex items-center gap-1.5">
+        <div className="p-4 rounded-xl border space-y-2.5" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}>
+          <h5 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
             <Info className="w-4 h-4" /> Analysis Limitations & Provider Status
           </h5>
+          {result.providerStatuses && Object.keys(result.providerStatuses).length > 0 && (
+            <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+              {Object.entries(result.providerStatuses).map(([prov, st]) => {
+                const statusStr = typeof st === 'string' ? st : st?.status || 'unknown';
+                const label = statusStr === 'not_found' ? 'not listed' : statusStr;
+                return (
+                  <span key={prov} className="px-2 py-0.5 rounded border" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {prov}: {label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
           <ul className="space-y-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
             {(result.limitations || []).map((lim, i) => (
               <li key={i}>• {lim}</li>

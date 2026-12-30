@@ -90,7 +90,7 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
     await agent.get(`/api/v1/scans/${adminScanId}/export?format=json`).expect(403);
   });
 
-  it('runs website, shopping, email, phone, and export contracts, and confirms 8 removed endpoints return 404', async () => {
+  it('runs consolidated website (+ store audit), email, bilingual message, and export contracts, and confirms removed endpoints return 404', async () => {
     const { agent, csrfToken } = await createAndLoginUser('scanner@example.com');
 
     const siteRes = await agent
@@ -100,35 +100,49 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
       .expect(200);
     expect(siteRes.body.data.scan.riskScore).toBeGreaterThanOrEqual(46);
     expect(siteRes.body.data.result.riskFactors.some((f) => f.code === 'BRAND_IMPERSONATION')).toBe(true);
+    expect(siteRes.body.data.result.rawDetails.websiteProfile).toBeTruthy();
+    expect(siteRes.body.data.result.rawDetails.verdictSummary.verdict).toBeTruthy();
 
-    const shopRes = await agent
-      .post('/api/v1/scans/shopping')
+    // Fake-store indicators merged into Website Detector
+    const shopSiteRes = await agent
+      .post('/api/v1/scans/website')
       .set('X-CSRF-Token', csrfToken)
       .send({
-        storeUrl: 'http://flash-deals-outlet.tk',
+        url: 'http://flash-deals-outlet.tk',
         storeName: 'Discount Outlets',
         discountClaimPercent: 85,
         paymentMethodsText: 'crypto only',
       })
       .expect(200);
-    expect(shopRes.body.data.result.riskFactors.some((f) => f.code === 'UNPROTECTED_PAYMENT_ONLY')).toBe(true);
+    expect(shopSiteRes.body.data.result.riskFactors.some((f) => f.code === 'UNPROTECTED_PAYMENT_ONLY')).toBe(true);
 
-    const phoneRes = await agent
-      .post('/api/v1/scans/phone')
+    // Bilingual Roman Urdu & Urdu script alignment + chat manipulation merge into /scans/message
+    const romanUrduRes = await agent
+      .post('/api/v1/scans/message')
       .set('X-CSRF-Token', csrfToken)
-      .send({ phoneNumber: '+923001234567' })
+      .send({ messageText: 'Aap ka JazzCash account band ho jayega. Apna OTP share karen warna account block ho jayega' })
       .expect(200);
-    expect(phoneRes.body.success).toBe(true);
-
-    const breachRes = await agent
-      .post('/api/v1/scans/breach')
+    const urduScriptRes = await agent
+      .post('/api/v1/scans/message')
       .set('X-CSRF-Token', csrfToken)
-      .send({ email: 'user@example.com' })
+      .send({ messageText: 'آپ کا جاز کیش اکاؤنٹ بند ہو جائے گا۔ اپنا او ٹی پی شیئر کریں ورنہ اکاؤنٹ بلاک ہو جائے گا' })
       .expect(200);
-    expect(breachRes.body.success).toBe(true);
+    expect(romanUrduRes.body.data.scan.riskScore).toBeGreaterThanOrEqual(71);
+    expect(urduScriptRes.body.data.scan.riskScore).toBeGreaterThanOrEqual(71);
 
-    // Verify all 8 removed endpoints cleanly return HTTP 404
+    // Verify all removed standalone & unrelated endpoints return HTTP 404
     for (const removedPath of [
+      '/api/v1/scans/shopping',
+      '/api/v1/scans/reviews',
+      '/api/v1/scans/phone',
+      '/api/v1/scans/breach',
+      '/api/v1/scans/file',
+      '/api/v1/scans/document',
+      '/api/v1/scans/social',
+      '/api/v1/scans/job',
+      '/api/v1/scans/investment',
+      '/api/v1/scans/conversation',
+      '/api/v1/scans/visual-clone',
       '/api/v1/scans/product',
       '/api/v1/scans/barcode',
       '/api/v1/scans/lookup-product',
@@ -146,9 +160,11 @@ describe('Scanners, RBAC, IDOR, SSRF & NoSQL Injection Security', () => {
     const csvRes = await agent.get(`/api/v1/scans/${siteRes.body.data.scan._id}/export?format=csv`).expect(200);
     expect(csvRes.text).toContain('AI Website Detector');
 
-    // Dashboard stats reflect real DB counts
+    // Dashboard stats reflect real DB counts without product/price counters
     const statsRes = await agent.get('/api/v1/dashboard/stats').expect(200);
     expect(statsRes.body.data.totals.totalScans).toBe(4);
+    expect(statsRes.body.data.totals.moderateRiskScans).toBeDefined();
+    expect(statsRes.body.data.totals.productChecks).toBeUndefined();
   });
 
   it('supports backward-compatible deployment environment aliases (MONGODB_URI, AI_ENGINE_URL, GOOGLE_SAFE_BROWSING_KEY, URLHAUS_AUTH_KEY)', async () => {

@@ -125,12 +125,16 @@ export default function WebsiteMonitoringPage() {
                 className="w-full px-3 py-2.5 rounded-xl border text-sm"
                 style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)' }}
               >
-                <option value={15}>Every 15 minutes</option>
-                <option value={60}>Every 1 hour</option>
-                <option value={360}>Every 6 hours</option>
-                <option value={1440}>Every 24 hours</option>
+                <option value={1440}>Every 24 hours (Vercel Hobby Built-in Cron)</option>
+                <option value={360}>Every 6 hours (Requires GitHub Actions Monitor Cron)</option>
+                <option value={60}>Every 1 hour (Requires GitHub Actions Monitor Cron)</option>
+                <option value={15}>Every 15 minutes (Requires External / Actions Scheduler)</option>
               </select>
             </div>
+          </div>
+
+          <div className="p-3 rounded-xl border text-xs" style={{ backgroundColor: 'var(--bg-deep)', borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}>
+            <strong className="text-cyan-400">Free-Plan Scheduling Disclosure:</strong> Built-in Vercel Hobby cron executes once per day (00:00 UTC). Sub-daily intervals (15m / 1h / 6h) run when the configured GitHub Actions scheduler (<code className="font-mono">monitor-cron.yml</code>) or <strong>Check Now</strong> is triggered.
           </div>
 
           <div className="flex flex-wrap gap-4 text-xs">

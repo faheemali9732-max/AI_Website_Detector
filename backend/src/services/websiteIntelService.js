@@ -10,6 +10,7 @@ const {
 } = require('../providers/threatIntelProviders');
 const { callAiEngine } = require('./aiEngineClient');
 const { buildExplainableReport } = require('./riskScoringService');
+const { inspectWebsiteProfile, buildWebsiteAssessmentSummary } = require('./websiteTechnologyService');
 
 const PROTECTED_BRANDS = [
   { name: 'PayPal', domain: 'paypal.com' },
@@ -329,7 +330,14 @@ function inspectHtmlPassive(html = '', finalUrl = '') {
   };
 }
 
-async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } = {}) {
+async function analyzeWebsite(rawUrl, userId = null, options = {}) {
+  const {
+    skipLiveFetch = false,
+    storeName = '',
+    paymentMethodsText = '',
+    returnPolicyText = '',
+    discountClaimPercent = null,
+  } = options || {};
   const ssrfCheck = await assertSafeExternalUrl(rawUrl);
   const parsed = ssrfCheck.parsed;
   const hostname = parsed.hostname.toLowerCase();
@@ -709,6 +717,9 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
         source: 'virustotal',
       });
     }
+  } else if (vtRes.status === 'not_found') {
+    dataSources.push('virustotal');
+    limitations.push('VirusTotal: URL has no prior record in the VirusTotal index (HTTP 404); this does not prove safety.');
   } else {
     limitations.push(`VirusTotal: ${vtRes.reason}`);
   }
@@ -745,26 +756,119 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
     limitations.push(`AbuseIPDB: ${abuseIpRes.reason}`);
   }
 
-  // ML Prediction
+  // Optional merged E-Commerce / Storefront indicators (Section 5A)
+  const hasStoreInputs = Boolean(
+    String(storeName || '').trim() ||
+    String(paymentMethodsText || '').trim() ||
+    String(returnPolicyText || '').trim() ||
+    (discountClaimPercent !== null && discountClaimPercent !== undefined && discountClaimPercent !== '')
+  );
+  if (hasStoreInputs) {
+    detectionMethods.push('ecommerce_storefront_audit');
+    if (!returnPolicyText || String(returnPolicyText).trim().length < 20) {
+      factors.push({
+        code: 'MISSING_RETURN_POLICY',
+        title: 'Missing or Minimal Store Return/Refund Policy',
+        severity: 'medium',
+        weight: 14,
+        evidence: 'No verifiable store return or refund policy details were supplied.',
+        source: 'website_ecommerce_audit',
+      });
+    }
+    const lowerPay = String(paymentMethodsText || '').toLowerCase();
+    if (/western union|crypto only|usdt only|advance bank transfer|gift card|jazzcash personal|easypaisa personal/.test(lowerPay)) {
+      factors.push({
+        code: 'UNPROTECTED_PAYMENT_ONLY',
+        title: 'Irreversible Advance Payment Instruction',
+        severity: 'high',
+        weight: 28,
+        evidence: 'Store requests irreversible payment methods (crypto/gift card/personal wallet transfer) without buyer protection.',
+        source: 'website_ecommerce_audit',
+      });
+    }
+    const numericDiscount = Number(discountClaimPercent);
+    if (!Number.isNaN(numericDiscount) && numericDiscount >= 75) {
+      factors.push({
+        code: 'UNREALISTIC_STORE_DISCOUNT',
+        title: 'Unrealistic Site-Wide Discount Bait',
+        severity: 'high',
+        weight: 22,
+        evidence: `Website storefront advertises ${numericDiscount}% off, a common fake-shop bait pattern.`,
+        source: 'website_ecommerce_audit',
+      });
+    }
+  }
+
+  // ML Prediction (Section 10D: distinguish malicious probability vs prediction certainty)
   let modelVersion = null;
   let mlConfidence = null;
+  let mlMaliciousProb = null;
   if (mlRes.available && mlRes.data) {
     dataSources.push('python_ml_engine');
     modelVersion = mlRes.data.model_version || null;
-    mlConfidence = mlRes.data.probability_malicious ?? null;
+    if (typeof mlRes.data.probability_malicious === 'number') {
+      mlMaliciousProb = mlRes.data.probability_malicious;
+      mlConfidence = Math.max(mlMaliciousProb, 1 - mlMaliciousProb);
+    }
     if (mlRes.data.label === 'malicious' || (mlRes.data.probability_malicious || 0) >= 0.65) {
       factors.push({
         code: 'ML_URL_PHISHING_PREDICTION',
         title: 'AI Machine Learning Model Flagged URL Patterns',
         severity: mlRes.data.probability_malicious >= 0.85 ? 'high' : 'medium',
         weight: Math.round((mlRes.data.probability_malicious || 0.6) * 28),
-        evidence: `Trained ${mlRes.data.algorithm || 'ML'} model estimated ${(mlRes.data.probability_malicious * 100).toFixed(1)}% phishing/malicious probability.`,
+        evidence: `Trained ${mlRes.data.algorithm || 'ML'} model estimated ${(mlRes.data.probability_malicious * 100).toFixed(1)}% malicious-class probability.`,
         source: 'python_ml_engine',
       });
     }
   } else {
     limitations.push(`Python AI Engine: ${mlRes.reason || 'Unavailable'}`);
   }
+
+  const providerStatuses = {
+    googleSafeBrowsing: gsbRes.status,
+    virusTotal: vtRes.status,
+    urlhaus: urlhausRes.status,
+    abuseIpDb: abuseIpRes.status,
+    rdap: rdapRes.status,
+    pythonAiEngine: mlRes.status,
+  };
+
+  const websiteProfile = inspectWebsiteProfile({
+    fullUrl,
+    finalUrl: fetchResult.finalUrl,
+    hostname,
+    headers: fetchResult.headers,
+    body: fetchResult.body,
+    dnsRecords,
+    sslDetails,
+    rdapRes,
+    htmlAnalysis,
+    brandCheck,
+    storeSignals: hasStoreInputs,
+  });
+
+  const preliminaryReport = buildExplainableReport({
+    factors,
+    inconclusive: factors.length === 0,
+    detectionMethods,
+    dataSources,
+    modelVersion,
+    confidence: mlConfidence,
+    limitations,
+    providerStatuses,
+  });
+
+  const verdictSummary = buildWebsiteAssessmentSummary({
+    riskScore: preliminaryReport.overallRiskScore,
+    riskCategory: preliminaryReport.riskCategory,
+    factors,
+    brandCheck,
+    htmlAnalysis,
+    rdapRes,
+    sslDetails,
+    providerStatuses,
+    mlPrediction: mlRes.data || null,
+  });
 
   const report = buildExplainableReport({
     factors,
@@ -774,14 +878,7 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
     modelVersion,
     confidence: mlConfidence,
     limitations,
-    providerStatuses: {
-      googleSafeBrowsing: gsbRes.status,
-      virusTotal: vtRes.status,
-      urlhaus: urlhausRes.status,
-      abuseIpDb: abuseIpRes.status,
-      rdap: rdapRes.status,
-      pythonAiEngine: mlRes.status,
-    },
+    providerStatuses,
     rawDetails: {
       url: fullUrl,
       finalUrl: fetchResult.finalUrl,
@@ -798,6 +895,11 @@ async function analyzeWebsite(rawUrl, userId = null, { skipLiveFetch = false } =
       homographDetected: /xn--/i.test(hostname),
       impersonatedBrand: brandCheck.impersonatedBrand,
       mlPrediction: mlRes.data || null,
+      mlMaliciousProbability: mlMaliciousProb,
+      mlCertainty: mlConfidence,
+      websiteProfile,
+      verdictSummary,
+      ...(hasStoreInputs ? { storeName: storeName || null, discountClaimPercent: discountClaimPercent ?? null } : {}),
     },
   });
 
